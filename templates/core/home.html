@@ -1,0 +1,290 @@
+{# templates/core/home.html #}
+{# Public landing page for Surplus Food Connect with Hero, Real Counters, About, Problem, Solution, FAQ, and Contact. #}
+{% extends 'layouts/public.html' %}
+
+{% block title %}Surplus Food Connect — UN SDG 2 Zero Hunger{% endblock %}
+
+{% block page_content %}
+
+<!-- 1. HERO SECTION -->
+<section id="hero" class="hero-section">
+    <div class="container py-4">
+        <div class="row align-items-center">
+            <div class="col-lg-8">
+                <span class="badge rounded-pill mb-3 px-3 py-2" style="background-color: var(--color-accent); color: var(--color-text);">
+                    UN SDG 2: Zero Hunger
+                </span>
+                <h1 class="display-5 fw-bold mb-3">
+                    Reduce Food Waste, Feed People, Build a Kinder Community
+                </h1>
+                <p class="lead mb-4 opacity-90">
+                    Connecting hotels, wedding halls, hostel messes, and restaurants with nearby verified NGOs
+                    to rescue surplus food before it goes to waste.
+                </p>
+                <div class="d-flex flex-wrap gap-3">
+                    <a href="{% url 'signup' %}?role=donor" class="btn btn-light btn-lg fw-semibold px-4 text-brand">
+                        <i class="bi bi-plus-circle me-2"></i> Donate Food
+                    </a>
+                    <a href="{% url 'signup' %}?role=ngo" class="btn btn-outline-light btn-lg px-4">
+                        <i class="bi bi-search me-2"></i> Find Food (NGO)
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 2. REAL COUNTERS STRIP (0 when database is empty, never fake numbers) -->
+<section class="counter-strip py-4">
+    <div class="container">
+        <div class="row text-center g-4">
+            <div class="col-md-4">
+                <div class="p-3">
+                    <i class="bi bi-egg-fried fs-2 text-brand"></i>
+                    <h2 class="fw-bold mb-0 mt-2">{{ meals_saved }}</h2>
+                    <p class="text-muted mb-0">Meals Saved (Collected Servings)</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-3">
+                    <i class="bi bi-shop fs-2 text-brand"></i>
+                    <h2 class="fw-bold mb-0 mt-2">{{ donor_count }}</h2>
+                    <p class="text-muted mb-0">Verified Food Donors</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-3">
+                    <i class="bi bi-people-fill fs-2 text-brand"></i>
+                    <h2 class="fw-bold mb-0 mt-2">{{ ngo_count }}</h2>
+                    <p class="text-muted mb-0">Verified NGO Partners</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 3. ABOUT SECTION -->
+<section id="about" class="py-5">
+    <div class="container">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-6">
+                <h2 class="fw-bold mb-3">About Surplus Food Connect</h2>
+                <p>
+                    Every day, large events, college hostel messes, and restaurants end up with fresh, untouched surplus food,
+                    while nearby shelters and community kitchens struggle to feed people in need.
+                </p>
+                <p class="mb-0">
+                    Built around <strong>UN Sustainable Development Goal 2 (Zero Hunger)</strong>, Surplus Food Connect
+                    gives donors a 30-second way to post surplus meals and alerts verified NGOs within 5 km so food is
+                    claimed and collected quickly.
+                </p>
+            </div>
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm p-4 bg-white">
+                    <h5 class="fw-bold text-brand mb-3"><i class="bi bi-bullseye me-2"></i>Our Mission</h5>
+                    <ul class="list-unstyled mb-0 d-grid gap-2">
+                        <li><i class="bi bi-check-circle-fill text-brand me-2"></i>Fast food rescue before expiry</li>
+                        <li><i class="bi bi-check-circle-fill text-brand me-2"></i>Verified NGOs approved by admin</li>
+                        <li><i class="bi bi-check-circle-fill text-brand me-2"></i>Location-aware matching (2, 5, or 10 km)</li>
+                        <li><i class="bi bi-check-circle-fill text-brand me-2"></i>Transparent pickup codes and real impact tracking</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 4. PROBLEM SECTION (Sourced Facts Only) -->
+<section id="problem" class="py-5 bg-white">
+    <div class="container">
+        <div class="text-center mb-4">
+            <h2 class="fw-bold">Why Food Rescue Matters</h2>
+            <p class="text-muted mb-0">
+                Facts from the <strong>UNEP Food Waste Index Report 2024</strong> and <strong>UN SDG 2 (Zero Hunger)</strong>
+            </p>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm p-4" style="background-color: var(--color-background);">
+                    <h3 class="fw-bold text-brand">1.05 Billion Tonnes</h3>
+                    <p class="mb-2">
+                        Total food wasted globally in 2022 across households, food service, and retail.
+                    </p>
+                    <small class="text-muted">Source: UNEP Food Waste Index Report 2024</small>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm p-4" style="background-color: var(--color-background);">
+                    <h3 class="fw-bold text-brand">~19% of Food</h3>
+                    <p class="mb-2">
+                        Roughly one-fifth of all food available to consumers is wasted instead of reaching plates.
+                    </p>
+                    <small class="text-muted">Source: UNEP Food Waste Index Report 2024</small>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm p-4" style="background-color: var(--color-background);">
+                    <h3 class="fw-bold text-brand">UN SDG 2</h3>
+                    <p class="mb-2">
+                        Zero Hunger calls on communities to end hunger, achieve food security, and cut avoidable food loss.
+                    </p>
+                    <small class="text-muted">Source: United Nations SDG 2</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 5. SOLUTION SECTION (3 Steps) -->
+<section id="solution" class="py-5">
+    <div class="container">
+        <div class="text-center mb-4">
+            <h2 class="fw-bold">How It Works in 3 Simple Steps</h2>
+            <p class="text-muted">Designed for speed, safety, and zero confusion.</p>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm p-4 bg-white text-center">
+                    <div class="fs-1 text-brand mb-2"><i class="bi bi-1-circle-fill"></i></div>
+                    <h5 class="fw-bold">Donor Posts Surplus</h5>
+                    <p class="text-muted mb-0">
+                        A verified donor enters the food name, servings, expiry time, and pins the pickup location on the map.
+                    </p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm p-4 bg-white text-center">
+                    <div class="fs-1 text-brand mb-2"><i class="bi bi-2-circle-fill"></i></div>
+                    <h5 class="fw-bold">Nearby NGO Claims</h5>
+                    <p class="text-muted mb-0">
+                        Verified NGOs within 5 km receive an alert and claim the listing safely (first-come, atomic lock).
+                    </p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm p-4 bg-white text-center">
+                    <div class="fs-1 text-brand mb-2"><i class="bi bi-3-circle-fill"></i></div>
+                    <h5 class="fw-bold">Pickup &amp; Meals Saved</h5>
+                    <p class="text-muted mb-0">
+                        The NGO verifies the 6-digit pickup code, collects the food, and marks it collected to update Meals Saved.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 6. FAQ SECTION (Accordion with 6 Questions) -->
+<section id="faq" class="py-5 bg-white">
+    <div class="container">
+        <div class="text-center mb-4">
+            <h2 class="fw-bold">Frequently Asked Questions</h2>
+        </div>
+
+        <div class="accordion mx-auto" id="faqAccordion" style="max-width: 820px;">
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                        1. Who can register as a Food Donor?
+                    </button>
+                </h2>
+                <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        Hotels, wedding halls, college hostel messes, restaurants, and event organizers with surplus edible food.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                        2. Why do NGOs need admin verification before claiming food?
+                    </button>
+                </h2>
+                <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        Admin verification ensures that only genuine, trusted NGOs and community kitchens can claim and distribute food.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                        3. How far away can an NGO see food listings?
+                    </button>
+                </h2>
+                <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        Verified NGOs with a saved map location can filter available food within 2 km, 5 km (default), or 10 km, sorted nearest first.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq4">
+                        4. What happens if two NGOs click Claim at the exact same time?
+                    </button>
+                </h2>
+                <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        Our database locks the listing row during the claim transaction so only the first NGO succeeds and duplicate claims are prevented.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq5">
+                        5. What happens to food listings after their expiry time passes?
+                    </button>
+                </h2>
+                <div id="faq5" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        Expired listings automatically show as Expired, cannot be claimed by NGOs, and cannot be edited by donors.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq6">
+                        6. How is "Meals Saved" calculated?
+                    </button>
+                </h2>
+                <div id="faq6" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body">
+                        It is the real sum of servings from listings marked as Collected. When no food has been collected yet, it shows 0.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 7. CONTACT SECTION -->
+<section id="contact" class="py-5">
+    <div class="container">
+        <div class="card border-0 shadow-sm p-4 p-md-5 bg-white text-center mx-auto" style="max-width: 720px;">
+            <h2 class="fw-bold mb-2">Contact Us</h2>
+            <p class="text-muted mb-4">
+                Questions about onboarding an NGO or posting surplus food in the Koppal / Talakal area? Reach out to our team.
+            </p>
+            <div class="d-flex flex-column flex-sm-row justify-content-center gap-4">
+                <div>
+                    <i class="bi bi-envelope-fill text-brand me-2"></i>
+                    <strong>Email:</strong> {{ contact_email }}
+                </div>
+                <div>
+                    <i class="bi bi-telephone-fill text-brand me-2"></i>
+                    <strong>Phone:</strong> {{ contact_phone }}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+{% endblock %}

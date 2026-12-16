@@ -63,6 +63,24 @@ h1, h2, h3, h4, h5, h6 {
     color: #ffffff;
 }
 
+.btn-outline-brand {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+.btn-outline-brand:hover {
+    background-color: var(--color-primary);
+    color: #ffffff;
+}
+
+.text-brand {
+    color: var(--color-primary) !important;
+}
+
+.bg-brand-dark {
+    background-color: var(--color-dark) !important;
+}
+
 .badge-available {
     background-color: var(--color-primary);
     color: #ffffff;
@@ -81,4 +99,99 @@ h1, h2, h3, h4, h5, h6 {
 .badge-expired {
     background-color: var(--color-expired);
     color: #ffffff;
+}
+
+/* ==========================================================================
+   4. PUBLIC LANDING PAGE (Hero, Counters Strip, Cards)
+   ========================================================================== */
+.hero-section {
+    /* Green gradient fallback; automatically overlays static/images/hero.jpg when present */
+    background-color: var(--color-dark);
+    background-image:
+        linear-gradient(135deg, rgba(27, 94, 32, 0.88), rgba(46, 125, 50, 0.78)),
+        url('/static/images/hero.jpg');
+    background-size: cover;
+    background-position: center;
+    color: #ffffff;
+    padding: 5rem 0;
+}
+
+.hero-section h1,
+.hero-section p {
+    color: #ffffff;
+}
+
+.counter-strip {
+    background-color: #ffffff;
+    border-bottom: 1px solid rgba(27, 42, 31, 0.1);
+}
+
+.role-card {
+    border: 2px solid #e0e5df;
+    border-radius: 14px;
+    background-color: #ffffff;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.role-card:hover {
+    border-color: var(--color-primary);
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(27, 94, 32, 0.12);
+}
+
+/* ==========================================================================
+   5. LOGGED-IN APP LAYOUT (Dark Green Left Sidebar + Top Bar + Avatar)
+   ========================================================================== */
+.app-shell {
+    min-height: 100vh;
+    display: flex;
+}
+
+.app-sidebar {
+    width: 250px;
+    min-height: 100vh;
+    background-color: var(--color-dark);
+    color: #ffffff;
+    flex-shrink: 0;
+}
+
+.app-sidebar .nav-link {
+    color: rgba(255, 255, 255, 0.85);
+    border-radius: 8px;
+    padding: 0.65rem 0.9rem;
+    margin-bottom: 0.25rem;
+    font-weight: 500;
+}
+
+.app-sidebar .nav-link:hover,
+.app-sidebar .nav-link.active {
+    background-color: var(--color-primary);
+    color: #ffffff;
+}
+
+.app-main {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.app-topbar {
+    background-color: #ffffff;
+    border-bottom: 1px solid rgba(27, 42, 31, 0.1);
+    padding: 0.85rem 1.5rem;
+}
+
+.avatar-initials {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background-color: var(--color-primary);
+    color: #ffffff;
+    font-family: var(--font-heading);
+    font-weight: 600;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }

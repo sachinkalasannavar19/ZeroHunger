@@ -1,0 +1,74 @@
+{# templates/layouts/public.html #}
+{# Public layout with top navbar and footer for landing, auth, and 404 pages. #}
+{% extends 'base.html' %}
+
+{% block content %}
+<!-- Top Public Navigation Bar -->
+<nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top">
+    <div class="container">
+        <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{% url 'home' %}">
+            <i class="bi bi-basket2-fill text-brand fs-4"></i>
+            <span>Surplus Food Connect</span>
+        </a>
+
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#publicNavbar" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="publicNavbar">
+            <ul class="navbar-nav mx-auto mb-2 mb-lg-0">
+                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#hero">Home</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#about">About</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#problem">Problem</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#solution">Solution</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#faq">FAQ</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#contact">Contact</a></li>
+            </ul>
+
+            <div class="d-flex gap-2">
+                {% if user.is_authenticated %}
+                    <a href="{% url 'dashboard_redirect' %}" class="btn btn-brand btn-sm px-3">Dashboard</a>
+                    <form method="post" action="{% url 'logout' %}" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Logout</button>
+                    </form>
+                {% else %}
+                    <a href="{% url 'login' %}" class="btn btn-outline-brand btn-sm px-3">Login</a>
+                    <a href="{% url 'choose_role' %}" class="btn btn-brand btn-sm px-3">Sign Up</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</nav>
+
+<!-- Flash Messages -->
+{% if messages %}
+<div class="container mt-3">
+    {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- Main Public Page Content -->
+<main>
+    {% block page_content %}{% endblock %}
+</main>
+
+<!-- Footer -->
+<footer class="bg-brand-dark text-white py-4 mt-5">
+    <div class="container d-flex flex-column flex-md-row justify-content-between align-items-center gap-3">
+        <div>
+            <strong class="d-block">Surplus Food Connect</strong>
+            <small class="text-white-50">UN SDG 2: Zero Hunger &bull; Built for GEC Talakal &amp; Koppal Community</small>
+        </div>
+        <div class="text-md-end small">
+            <div><i class="bi bi-envelope me-1"></i> {{ contact_email|default:'support@surplusfoodconnect.local' }}</div>
+            <div><i class="bi bi-telephone me-1"></i> {{ contact_phone|default:'+91 98765 43210' }}</div>
+        </div>
+    </div>
+</footer>
+{% endblock %}

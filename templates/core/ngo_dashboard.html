@@ -1,0 +1,35 @@
+{# templates/core/ngo_dashboard.html #}
+{# Placeholder NGO Dashboard. Shows a 'Verification pending' banner until approved in Django Admin. #}
+{% extends 'layouts/app.html' %}
+
+{% block title %}NGO Dashboard — Surplus Food Connect{% endblock %}
+{% block page_title %}NGO Dashboard{% endblock %}
+
+{% block page_content %}
+{% if not user.profile.verified %}
+    <!-- Verification pending banner for unapproved NGOs -->
+    <div class="alert alert-warning border-warning d-flex align-items-center gap-3 shadow-sm" role="alert">
+        <i class="bi bi-hourglass-split fs-3"></i>
+        <div>
+            <strong>Verification pending:</strong> Your NGO account is waiting for admin approval in Django Admin.
+            Once verified, you will be able to browse and claim nearby food listings.
+        </div>
+    </div>
+{% endif %}
+
+<div class="card border-0 shadow-sm p-4 bg-white">
+    <h3 class="fw-bold mb-1">Hello, {{ user.profile.organization_name }}!</h3>
+    <p class="text-muted mb-3">
+        Role: <strong>NGO / Receiver</strong> &bull;
+        Status:
+        {% if user.profile.verified %}
+            <span class="badge badge-available">Verified NGO</span>
+        {% else %}
+            <span class="badge badge-claimed">Verification Pending</span>
+        {% endif %}
+    </p>
+    <p class="mb-0">
+        Your NGO dashboard is ready. In the next phase, verified NGOs with a saved location will see available food within 2, 5, or 10 km here.
+    </p>
+</div>
+{% endblock %}

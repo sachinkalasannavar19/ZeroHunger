@@ -5,9 +5,10 @@ Short, focused unit tests for core business rules and utilities.
 
 from datetime import timedelta
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
-from .models import Listing
+from .models import Listing, Profile
 from .utils import haversine_distance_km
 
 
@@ -75,3 +76,82 @@ class ListingHelperTests(TestCase):
         self.assertTrue(listing.is_expired())
         self.assertEqual(listing.display_status(), 'expired')
         self.assertFalse(listing.can_modify(self.donor))
+
+
+class AuthAndRoleTests(TestCase):
+    """
+    Tests for Phase 2 rules: signup verification, role decorator, staff redirect,
+    real landing page counters, and custom 404.
+    """
+
+    def test_donor_verified_on_signup_and_ngo_unverified(self):
+        """
+        Donors start verified=True; NGOs start verified=False and see 'Verification pending'.
+        """
+        # Donor signup
+        self.client.post(
+            reverse('signup') + '?role=donor',
+            {
+                'full_name': 'Ravi Hotel',
+                'email': 'ravi@example.com',
+                'phone': '9876543210',
+                'organization_name': 'Hotel Annapoorna',
+                'address': 'Koppal',
+                'password': 'StrongPassword123!',
+                'confirm_password': 'StrongPassword123!',
+            },
+        )
+        donor_profile = Profile.objects.get(user__email='ravi@example.com')
+        self.assertTrue(donor_profile.verified)
+        self.client.post(reverse('logout'))
+
+        # NGO signup
+        self.client.post(
+            reverse('signup') + '?role=ngo',
+            {
+                'full_name': 'Asha NGO',
+                'email': 'asha@example.com',
+                'phone': '9876500000',
+                'organization_name': 'Koppal Seva Trust',
+                'address': 'Talakal Road, Koppal',
+                'password': 'StrongPassword123!',
+                'confirm_password': 'StrongPassword123!',
+            },
+        )
+        ngo_profile = Profile.objects.get(user__email='asha@example.com')
+        self.assertFalse(ngo_profile.verified)
+
+        # Unverified NGO sees 'Verification pending' banner on dashboard
+        ngo_dash = self.client.get(reverse('ngo_dashboard'))
+        self.assertEqual(ngo_dash.status_code, 200)
+        self.assertContains(ngo_dash, 'Verification pending')
+
+    def test_role_decorator_blocks_other_role(self):
+        """
+        A Donor cannot open NGO dashboard, and an NGO cannot open Donor dashboard.
+        """
+        donor = User.objects.create_user(username='d@example.com', email='d@example.com', password='pass12345')
+        Profile.objects.create(user=donor, role='donor', organization_name='D', phone='111', verified=True)
+
+        self.client.login(username='d@example.com', password='pass12345')
+        response = self.client.get(reverse('ngo_dashboard'), follow=True)
+        self.assertRedirects(response, reverse('donor_dashboard'))
+
+    def test_landing_counters_start_at_zero(self):
+        """
+        Empty database must show 0 for Meals Saved, never fake numbers.
+        """
+        response = self.client.get(reverse('home'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['meals_saved'], 0)
+        self.assertEqual(response.context['donor_count'], 0)
+        self.assertEqual(response.context['ngo_count'], 0)
+
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=['testserver', 'localhost', '127.0.0.1'])
+    def test_custom_404_page(self):
+        """
+        Unknown URLs render our custom 404 template when DEBUG=False.
+        """
+        response = self.client.get('/this-page-does-not-exist/')
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, 'Page Not Found', status_code=404)

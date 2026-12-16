@@ -190,3 +190,12 @@ URGENCY_WEIGHTS = {
     'expiry_soon': 2,
     'distance_km': 1,
 }
+
+# Authentication redirect URLs (used by @login_required and Django auth views).
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'dashboard_redirect'
+LOGOUT_REDIRECT_URL = 'home'
+
+# Public contact info shown on the landing page and footer (read from .env).
+CONTACT_EMAIL = os.getenv('CONTACT_EMAIL', 'support@surplusfoodconnect.local')
+CONTACT_PHONE = os.getenv('CONTACT_PHONE', '+91 98765 43210')

@@ -1,0 +1,19 @@
+{# templates/core/donor_dashboard.html #}
+{# Placeholder Donor Dashboard (expanded in Phase 3 and Phase 5). #}
+{% extends 'layouts/app.html' %}
+
+{% block title %}Donor Dashboard — Surplus Food Connect{% endblock %}
+{% block page_title %}Donor Dashboard{% endblock %}
+
+{% block page_content %}
+<div class="card border-0 shadow-sm p-4 bg-white">
+    <h3 class="fw-bold mb-1">Hello, {{ user.first_name|default:user.username }}!</h3>
+    <p class="text-muted mb-3">
+        Organization: <strong>{{ user.profile.organization_name }}</strong> &bull;
+        Status: <span class="badge badge-available">Verified Donor</span>
+    </p>
+    <p class="mb-0">
+        Your Donor dashboard is ready. In the next phase, you will be able to post surplus food listings with a map pin, edit them, and track claims here.
+    </p>
+</div>
+{% endblock %}

@@ -1,0 +1,52 @@
+{# templates/core/choose_role.html #}
+{# Role selection page with two cards: Food Donor and NGO / Receiver. #}
+{% extends 'layouts/public.html' %}
+
+{% block title %}Choose Your Role — Surplus Food Connect{% endblock %}
+
+{% block page_content %}
+<div class="container py-5">
+    <div class="text-center mb-5">
+        <h1 class="fw-bold">Join Surplus Food Connect</h1>
+        <p class="text-muted">Select your role to get started</p>
+    </div>
+
+    <div class="row justify-content-center g-4" style="max-width: 820px; margin: 0 auto;">
+        <!-- Food Donor Card -->
+        <div class="col-md-6">
+            <a href="{% url 'signup' %}?role=donor" class="text-decoration-none text-reset">
+                <div class="role-card p-4 h-100 text-center">
+                    <div class="fs-1 text-brand mb-3">
+                        <i class="bi bi-shop"></i>
+                    </div>
+                    <h4 class="fw-bold">Food Donor</h4>
+                    <p class="text-muted mb-4">
+                        Donate surplus food from hotels, wedding halls, hostel messes, or restaurants.
+                    </p>
+                    <span class="btn btn-brand w-100">Continue as Donor</span>
+                </div>
+            </a>
+        </div>
+
+        <!-- NGO / Receiver Card -->
+        <div class="col-md-6">
+            <a href="{% url 'signup' %}?role=ngo" class="text-decoration-none text-reset">
+                <div class="role-card p-4 h-100 text-center">
+                    <div class="fs-1 text-brand mb-3">
+                        <i class="bi bi-people-fill"></i>
+                    </div>
+                    <h4 class="fw-bold">NGO / Receiver</h4>
+                    <p class="text-muted mb-4">
+                        Claim and collect surplus food for people in need (requires admin verification).
+                    </p>
+                    <span class="btn btn-outline-brand w-100">Continue as NGO</span>
+                </div>
+            </a>
+        </div>
+    </div>
+
+    <p class="text-center mt-4 text-muted">
+        Already have an account? <a href="{% url 'login' %}" class="text-brand fw-semibold">Login</a>
+    </p>
+</div>
+{% endblock %}

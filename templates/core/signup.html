@@ -1,0 +1,81 @@
+{# templates/core/signup.html #}
+{# Registration page for Donor or NGO. NGOs must enter organization name and address. #}
+{% extends 'layouts/public.html' %}
+
+{% block title %}Sign Up ({{ role|upper }}) — Surplus Food Connect{% endblock %}
+
+{% block page_content %}
+<div class="container py-5">
+    <div class="card border-0 shadow-sm mx-auto p-4 p-md-5 bg-white" style="max-width: 540px;">
+        <div class="text-center mb-4">
+            <span class="badge rounded-pill px-3 py-2 mb-2" style="background-color: var(--color-accent); color: var(--color-text);">
+                Signing up as {% if role == 'ngo' %}NGO / Receiver{% else %}Food Donor{% endif %}
+            </span>
+            <h2 class="fw-bold mb-1">Create an Account</h2>
+            <p class="text-muted small mb-0">
+                <a href="{% url 'choose_role' %}" class="text-brand">Change role</a>
+            </p>
+        </div>
+
+        <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Full Name *</label>
+                {{ form.full_name }}
+                {% for err in form.full_name.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Email Address *</label>
+                {{ form.email }}
+                {% for err in form.email.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Phone Number *</label>
+                {{ form.phone }}
+                {% for err in form.phone.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">
+                    Organization Name {% if role == 'ngo' %}*{% else %}(Optional){% endif %}
+                </label>
+                {{ form.organization_name }}
+                {% for err in form.organization_name.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">
+                    Address {% if role == 'ngo' %}*{% else %}(Optional){% endif %}
+                </label>
+                {{ form.address }}
+                {% for err in form.address.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Password *</label>
+                {{ form.password }}
+                {% for err in form.password.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label fw-semibold">Confirm Password *</label>
+                {{ form.confirm_password }}
+                {% for err in form.confirm_password.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+            </div>
+
+            <button type="submit" class="btn btn-brand w-100 py-2 fw-semibold">Sign Up</button>
+        </form>
+
+        <p class="text-center mt-4 mb-0 small text-muted">
+            Already have an account? <a href="{% url 'login' %}" class="text-brand fw-semibold">Login</a>
+        </p>
+    </div>
+</div>
+{% endblock %}
