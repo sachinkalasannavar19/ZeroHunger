@@ -66,9 +66,8 @@ class ListingHelperTests(TestCase):
             expires_at=future_time,
         )
 
-        # Pickup code should be 6 digits.
-        self.assertEqual(len(listing.pickup_code), 6)
-        self.assertTrue(listing.pickup_code.isdigit())
+        # Pickup code is empty until an NGO claims the listing.
+        self.assertEqual(listing.pickup_code, '')
 
         # Unexpired available listing can be modified only by its donor.
         self.assertFalse(listing.is_expired())
@@ -646,3 +645,84 @@ class ReleaseStaleClaimsTests(TestCase):
         self.assertEqual(listing.status, 'available')
         self.assertEqual(Claim.objects.count(), 0)
         self.assertEqual(Notification.objects.filter(user=ngo).count(), 1)
+
+
+class PickupCode4DigitTests(TestCase):
+    """
+    Tests for Phase 7B: 4-digit pickup_code generated on claim, shown on donor details
+    & claim email, checked on Mark Collected, and only valid collections count in meals saved.
+    """
+
+    def test_4_digit_pickup_code_generated_on_claim_and_verified_on_collect(self):
+        donor = User.objects.create_user(
+            username='d7b@example.com',
+            email='d7b@example.com',
+            password='Password123!',
+        )
+        Profile.objects.create(user=donor, role='donor', organization_name='Hotel', phone='99999', verified=True)
+
+        ngo = User.objects.create_user(
+            username='n7b@example.com',
+            email='n7b@example.com',
+            password='Password123!',
+        )
+        Profile.objects.create(
+            user=ngo,
+            role='ngo',
+            organization_name='Helping Hands',
+            phone='88888',
+            lat=15.3692,
+            lng=76.0044,
+            verified=True,
+        )
+
+        listing = Listing.objects.create(
+            donor=donor,
+            food_name='Chapati Sabzi',
+            food_type='Roti/Chapati and Sabzi',
+            quantity_text='35 plates',
+            servings=35,
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            expires_at=timezone.now() + timedelta(hours=3),
+        )
+        self.assertEqual(listing.pickup_code, '')
+
+        # NGO claims -> 4-digit pickup_code generated & sent in claim email
+        self.client.login(username='n7b@example.com', password='Password123!')
+        self.client.post(reverse('ngo_claim_listing', args=[listing.id]))
+        listing.refresh_from_db()
+        self.assertEqual(len(listing.pickup_code), 4)
+        self.assertTrue(listing.pickup_code.isdigit())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(listing.pickup_code, mail.outbox[0].body)
+
+        # Wrong pickup code -> clear error, stays claimed, meals_saved remains 0
+        claim = Claim.objects.get(listing=listing)
+        bad_resp = self.client.post(
+            reverse('ngo_mark_collected', args=[claim.id]),
+            {'pickup_code': '0000' if listing.pickup_code != '0000' else '1111'},
+            follow=True,
+        )
+        self.assertContains(bad_resp, 'Incorrect pickup code')
+        listing.refresh_from_db()
+        self.assertEqual(listing.status, 'claimed')
+        self.assertEqual(self.client.get(reverse('home')).context['meals_saved'], 0)
+
+        # Donor sees 4-digit code on details page
+        self.client.post(reverse('logout'))
+        self.client.login(username='d7b@example.com', password='Password123!')
+        detail_resp = self.client.get(reverse('donor_listing_detail', args=[listing.id]))
+        self.assertContains(detail_resp, listing.pickup_code)
+
+        # NGO enters correct 4-digit code -> collected & meals_saved == 35
+        self.client.post(reverse('logout'))
+        self.client.login(username='n7b@example.com', password='Password123!')
+        self.client.post(
+            reverse('ngo_mark_collected', args=[claim.id]),
+            {'pickup_code': listing.pickup_code},
+        )
+        listing.refresh_from_db()
+        self.assertEqual(listing.status, 'collected')
+        self.assertEqual(self.client.get(reverse('home')).context['meals_saved'], 35)

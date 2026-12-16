@@ -79,14 +79,14 @@ class Profile(models.Model):
 
 def generate_pickup_code():
     """
-    Generates a random 6-digit pickup code string for verifying food handoff.
+    Generates a random 4-digit pickup code string when a listing is claimed.
 
     Example:
         >>> code = generate_pickup_code()
         >>> len(code)
-        6
+        4
     """
-    return str(random.randint(100000, 999999))
+    return str(random.randint(1000, 9999))
 
 
 class Listing(models.Model):
@@ -121,21 +121,8 @@ class Listing(models.Model):
         default='available',
     )
     photo = models.ImageField(upload_to='listings/', null=True, blank=True)
-    pickup_code = models.CharField(max_length=6, blank=True)
+    pickup_code = models.CharField(max_length=4, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
-
-    def save(self, *args, **kwargs):
-        """
-        Automatically fills in a 6-digit pickup_code the first time a listing is saved.
-
-        Example:
-            >>> listing.save()
-            >>> len(listing.pickup_code) == 6
-            True
-        """
-        if not self.pickup_code:
-            self.pickup_code = generate_pickup_code()
-        super().save(*args, **kwargs)
 
     def is_expired(self):
         """
@@ -146,6 +133,19 @@ class Listing(models.Model):
             False
         """
         return timezone.now() >= self.expires_at
+
+    def is_urgent(self):
+        """
+        Returns True when the listing is not expired and has less than 1 hour left.
+
+        Example:
+            >>> listing.is_urgent()
+            True
+        """
+        if self.is_expired():
+            return False
+        seconds_left = (self.expires_at - timezone.now()).total_seconds()
+        return seconds_left < 3600
 
     def display_status(self):
         """

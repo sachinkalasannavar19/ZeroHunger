@@ -185,10 +185,11 @@ DEFAULT_MAP_LNG = 76.0044
 # How long (in minutes) an NGO has to collect food after claiming before the claim is released.
 CLAIM_TIMEOUT_MINUTES = 60
 
-# Weights used later if sorting/scoring urgent listings (expiry vs distance).
+# Weights used to sort NGO listings by urgency (higher score = shown first).
 URGENCY_WEIGHTS = {
-    'expiry_soon': 2,
-    'distance_km': 1,
+    'time_left': 3.0,   # Points per hour closer to expiry (within a 6-hour window)
+    'distance': 2.0,    # Penalty points per kilometre away
+    'servings': 0.2,    # Bonus points per serving
 }
 
 # Authentication redirect URLs (used by @login_required and Django auth views).

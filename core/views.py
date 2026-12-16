@@ -18,8 +18,14 @@ from django.urls import reverse
 from django.utils import timezone
 from .decorators import role_required
 from .forms import ListingForm, LoginForm, ProfileForm, SignupForm
-from .models import Claim, FOOD_TYPE_CHOICES, Listing, Notification, Profile
-from .utils import haversine_distance_km, notify_nearby_ngos_for_listing, notify_user, send_safe_email
+from .models import Claim, FOOD_TYPE_CHOICES, Listing, Notification, Profile, generate_pickup_code
+from .utils import (
+    calculate_urgency_score,
+    haversine_distance_km,
+    notify_nearby_ngos_for_listing,
+    notify_user,
+    send_safe_email,
+)
 
 
 # ==============================================================================
@@ -257,7 +263,7 @@ def donor_add_listing(request):
 
             messages.success(
                 request,
-                f"Food donation '{listing.food_name}' posted! Pickup code: {listing.pickup_code}",
+                f"Food donation '{listing.food_name}' posted!",
             )
             return redirect('donor_listing_detail', listing_id=listing.id)
     else:
@@ -489,7 +495,7 @@ def ngo_dashboard(request):
     if food_type_filter:
         listings = listings.filter(food_type=food_type_filter)
 
-    # Calculate Haversine distance for each listing and keep those within radius.
+    # Calculate Haversine distance and urgency score, keeping listings within radius.
     nearby_items = []
     for item in listings:
         dist_km = haversine_distance_km(profile.lat, profile.lng, item.lat, item.lng)
@@ -497,10 +503,11 @@ def ngo_dashboard(request):
             nearby_items.append({
                 'listing': item,
                 'distance_km': round(dist_km, 2),
+                'urgency_score': calculate_urgency_score(item, dist_km),
             })
 
-    # Sort nearest first.
-    nearby_items.sort(key=lambda row: row['distance_km'])
+    # Sort by urgency score (highest priority first).
+    nearby_items.sort(key=lambda row: row['urgency_score'], reverse=True)
 
     # Build simple marker list for Leaflet map.
     map_markers = []
@@ -575,6 +582,7 @@ def ngo_claim_listing(request, listing_id):
 
         Claim.objects.create(listing=listing, ngo=request.user)
         listing.status = 'claimed'
+        listing.pickup_code = generate_pickup_code()
         listing.save()
 
     # Send notification and email AFTER the database transaction succeeds.
@@ -655,10 +663,10 @@ def ngo_mark_collected(request, claim_id):
         return redirect('ngo_my_claims')
 
     entered_code = request.POST.get('pickup_code', '').strip()
-    if entered_code != claim.listing.pickup_code:
+    if not claim.listing.pickup_code or entered_code != claim.listing.pickup_code:
         messages.error(
             request,
-            'Incorrect pickup code. Please ask the donor for the 6-digit pickup code.',
+            'Incorrect pickup code. Please ask the donor for the 4-digit pickup code.',
         )
         return redirect('ngo_my_claims')
 

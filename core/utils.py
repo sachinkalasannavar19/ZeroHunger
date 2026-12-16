@@ -136,3 +136,31 @@ def notify_nearby_ngos_for_listing(listing, send_email=True):
             ),
             recipient_list=recipient_emails,
         )
+
+
+def calculate_urgency_score(listing, distance_km):
+    """
+    Computes a priority score combining time left, distance, and servings.
+    Higher score = shown higher in the NGO Available Food list.
+
+    Formula:
+        time_urgency = max(0, 6 - hours_left)
+        score = (time_urgency * weight_time) + (servings * weight_servings) - (distance_km * weight_distance)
+
+    Example:
+        >>> calculate_urgency_score(listing, 2.0)
+        20.5
+    """
+    from django.utils import timezone
+
+    seconds_left = (listing.expires_at - timezone.now()).total_seconds()
+    hours_left = max(0.0, seconds_left / 3600.0)
+    time_urgency = max(0.0, 6.0 - hours_left)
+
+    weights = settings.URGENCY_WEIGHTS
+    score = (
+        (time_urgency * weights['time_left'])
+        + (listing.servings * weights['servings'])
+        - (distance_km * weights['distance'])
+    )
+    return round(score, 2)

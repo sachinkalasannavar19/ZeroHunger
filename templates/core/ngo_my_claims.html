@@ -44,7 +44,7 @@
                             {% if item.status == 'claimed' %}
                                 <form method="post" action="{% url 'ngo_mark_collected' claim.id %}" class="d-flex flex-column flex-sm-row gap-2 justify-content-lg-end">
                                     {% csrf_token %}
-                                    <input type="text" name="pickup_code" maxlength="6" required class="form-control form-control-sm" style="max-width: 170px;" placeholder="6-digit pickup code">
+                                    <input type="text" name="pickup_code" maxlength="4" required class="form-control form-control-sm" style="max-width: 170px;" placeholder="4-digit pickup code">
                                     <button type="submit" class="btn btn-brand btn-sm px-3">
                                         <i class="bi bi-check2-all me-1"></i> Mark Collected
                                     </button>

@@ -41,6 +41,7 @@ class Command(BaseCommand):
             with transaction.atomic():
                 listing = claim.listing
                 listing.status = 'available'
+                listing.pickup_code = ''
                 listing.save()
                 claim.delete()
                 released_listings.append(listing)

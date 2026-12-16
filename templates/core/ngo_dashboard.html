@@ -88,6 +88,9 @@
                             <div class="{% if item.photo %}col-md-7{% else %}col-md-9{% endif %}">
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                     <h5 class="fw-bold mb-0">{{ item.food_name }}</h5>
+                                    {% if item.is_urgent %}
+                                        <span class="badge bg-danger">Urgent</span>
+                                    {% endif %}
                                     <span class="badge bg-light text-dark border">{{ item.food_type }}</span>
                                     <span class="badge badge-available">{{ row.distance_km }} km away</span>
                                 </div>

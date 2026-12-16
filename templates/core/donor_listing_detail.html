@@ -92,7 +92,11 @@
                 </div>
                 <div class="text-end">
                     <small class="text-muted d-block">Pickup Code</small>
-                    <span class="fs-5 fw-bold text-brand">{{ listing.pickup_code }}</span>
+                    {% if listing.pickup_code %}
+                        <span class="fs-4 fw-bold text-brand">{{ listing.pickup_code }}</span>
+                    {% else %}
+                        <span class="small text-muted">Generated when claimed</span>
+                    {% endif %}
                 </div>
             </div>
 
