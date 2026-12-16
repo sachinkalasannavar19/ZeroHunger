@@ -9,3 +9,6 @@ PyMySQL>=1.1,<2.0
 
 # python-dotenv: reads secret keys and database settings from the local .env file so passwords stay out of our code.
 python-dotenv>=1.0,<2.0
+
+# Pillow: Python imaging library required by Django's ImageField to validate and store uploaded food photos.
+Pillow>=10.0,<14.0
