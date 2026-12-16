@@ -10,10 +10,11 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.db.models import Sum
-from django.shortcuts import redirect, render
+from django.db.models import Q, Sum
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from .decorators import role_required
-from .forms import LoginForm, SignupForm
+from .forms import ListingForm, LoginForm, SignupForm
 from .models import Listing, Notification, Profile
 
 
@@ -202,13 +203,189 @@ def dashboard_redirect(request):
 @role_required('donor')
 def donor_dashboard(request):
     """
-    Placeholder Donor Dashboard (expanded in Phase 3 & 5).
+    Donor Dashboard with greeting, real stat cards, and recent donations.
+    Unverified donors see a warning and cannot post.
 
     Example:
         GET /donor/dashboard/ -> renders templates/core/donor_dashboard.html
     """
+    now = timezone.now()
+    my_listings = Listing.objects.filter(donor=request.user)
+
+    total_donations = my_listings.count()
+    meals_result = my_listings.filter(status='collected').aggregate(total=Sum('servings'))
+    meals_shared = meals_result['total'] or 0
+    active_listings = my_listings.filter(status='available', expires_at__gt=now).count()
+    recent_listings = my_listings.order_by('-created_at')[:5]
+
     unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
     return render(request, 'core/donor_dashboard.html', {
+        'total_donations': total_donations,
+        'meals_shared': meals_shared,
+        'active_listings': active_listings,
+        'recent_listings': recent_listings,
+        'unread_notifications_count': unread_count,
+    })
+
+
+@role_required('donor')
+def donor_add_listing(request):
+    """
+    Allows a verified Donor to post a new surplus food listing with a Leaflet map pin.
+
+    Example:
+        GET /donor/donate/ -> shows Add Food Donation form
+        POST /donor/donate/ -> validates and saves new Listing
+    """
+    if not request.user.profile.verified:
+        messages.warning(request, 'Your donor account must be verified before you can post food.')
+        return redirect('donor_dashboard')
+
+    if request.method == 'POST':
+        form = ListingForm(request.POST, request.FILES)
+        if form.is_valid():
+            listing = form.save(commit=False)
+            listing.donor = request.user
+            listing.save()
+            messages.success(
+                request,
+                f"Food donation '{listing.food_name}' posted! Pickup code: {listing.pickup_code}",
+            )
+            return redirect('donor_listing_detail', listing_id=listing.id)
+    else:
+        form = ListingForm()
+
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+    return render(request, 'core/donor_listing_form.html', {
+        'form': form,
+        'is_edit': False,
+        'default_lat': settings.DEFAULT_MAP_LAT,
+        'default_lng': settings.DEFAULT_MAP_LNG,
+        'unread_notifications_count': unread_count,
+    })
+
+
+@role_required('donor')
+def donor_my_listings(request):
+    """
+    Lists all donations posted by the logged-in Donor, with status filter tabs.
+
+    Example:
+        GET /donor/donations/?status=available -> shows active donations
+    """
+    now = timezone.now()
+    status_filter = request.GET.get('status', 'all').strip().lower()
+    listings = Listing.objects.filter(donor=request.user)
+
+    if status_filter == 'available':
+        listings = listings.filter(status='available', expires_at__gt=now)
+    elif status_filter == 'expired':
+        listings = listings.filter(
+            Q(status='expired') | Q(status='available', expires_at__lte=now)
+        )
+    elif status_filter in ('claimed', 'collected', 'cancelled'):
+        listings = listings.filter(status=status_filter)
+    else:
+        status_filter = 'all'
+
+    listings = listings.order_by('-created_at')
+
+    # Attach can_edit flag simply so the template stays clean and readable.
+    listing_rows = []
+    for item in listings:
+        listing_rows.append({
+            'listing': item,
+            'can_modify': item.can_modify(request.user),
+        })
+
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+    return render(request, 'core/donor_my_listings.html', {
+        'listing_rows': listing_rows,
+        'status_filter': status_filter,
+        'unread_notifications_count': unread_count,
+    })
+
+
+@role_required('donor')
+def donor_edit_listing(request, listing_id):
+    """
+    Allows the owning Donor to edit a listing only while it is available and unexpired.
+
+    Example:
+        GET /donor/donations/5/edit/ -> shows pre-filled form
+    """
+    listing = get_object_or_404(Listing, id=listing_id, donor=request.user)
+
+    if not listing.can_modify(request.user):
+        messages.warning(
+            request,
+            'You can only edit a listing while it is still available and unexpired.',
+        )
+        return redirect('donor_listing_detail', listing_id=listing.id)
+
+    if request.method == 'POST':
+        form = ListingForm(request.POST, request.FILES, instance=listing)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Food donation updated successfully.')
+            return redirect('donor_listing_detail', listing_id=listing.id)
+    else:
+        form = ListingForm(instance=listing)
+
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+    return render(request, 'core/donor_listing_form.html', {
+        'form': form,
+        'listing': listing,
+        'is_edit': True,
+        'default_lat': listing.lat,
+        'default_lng': listing.lng,
+        'unread_notifications_count': unread_count,
+    })
+
+
+@role_required('donor')
+def donor_cancel_listing(request, listing_id):
+    """
+    Cancels a Donor's listing (POST only) while it is available and unexpired.
+
+    Example:
+        POST /donor/donations/5/cancel/ -> sets listing.status = 'cancelled'
+    """
+    listing = get_object_or_404(Listing, id=listing_id, donor=request.user)
+
+    if request.method != 'POST':
+        return redirect('donor_listing_detail', listing_id=listing.id)
+
+    if not listing.can_modify(request.user):
+        messages.warning(
+            request,
+            'Only available, unexpired listings can be cancelled.',
+        )
+        return redirect('donor_listing_detail', listing_id=listing.id)
+
+    listing.status = 'cancelled'
+    listing.save()
+    messages.info(request, f"Listing '{listing.food_name}' has been cancelled.")
+    return redirect('donor_listing_detail', listing_id=listing.id)
+
+
+@role_required('donor')
+def donor_listing_detail(request, listing_id):
+    """
+    Shows full details of one Donor listing with a 3-step tracker (Posted, Claimed, Collected)
+    and the claiming NGO's name and phone once claimed.
+
+    Example:
+        GET /donor/donations/5/ -> renders templates/core/donor_listing_detail.html
+    """
+    listing = get_object_or_404(Listing, id=listing_id, donor=request.user)
+    claim = getattr(listing, 'claim', None)
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+
+    return render(request, 'core/donor_listing_detail.html', {
+        'listing': listing,
+        'claim': claim,
+        'can_modify': listing.can_modify(request.user),
         'unread_notifications_count': unread_count,
     })
 

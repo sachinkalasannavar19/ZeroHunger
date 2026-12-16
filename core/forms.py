@@ -5,6 +5,7 @@ Simple Django forms for user signup and login.
 
 from django import forms
 from django.contrib.auth.models import User
+from .models import Listing
 
 
 class SignupForm(forms.Form):
@@ -109,3 +110,114 @@ class LoginForm(forms.Form):
             attrs={'class': 'form-control', 'placeholder': 'Enter your password', 'id': 'login-password'}
         ),
     )
+
+
+class ListingForm(forms.ModelForm):
+    """
+    Form for Donors to create or edit a surplus food listing.
+    Validates that expires_at is in the future and a map pin (lat, lng) is selected.
+
+    Example:
+        >>> form = ListingForm(data={...})
+        >>> form.is_valid()
+    """
+
+    # Override lat and lng so they render as hidden inputs filled by the Leaflet map.
+    lat = forms.FloatField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'id_lat'}),
+    )
+    lng = forms.FloatField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'id_lng'}),
+    )
+    expires_at = forms.DateTimeField(
+        input_formats=['%Y-%m-%dT%H:%M'],
+        widget=forms.DateTimeInput(
+            attrs={'class': 'form-control', 'type': 'datetime-local'},
+            format='%Y-%m-%dT%H:%M',
+        ),
+    )
+
+    class Meta:
+        model = Listing
+        fields = [
+            'food_name',
+            'food_type',
+            'description',
+            'quantity_text',
+            'servings',
+            'expires_at',
+            'address',
+            'photo',
+            'lat',
+            'lng',
+        ]
+        widgets = {
+            'food_name': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'e.g. Veg Biryani'}
+            ),
+            'food_type': forms.Select(attrs={'class': 'form-select'}),
+            'description': forms.Textarea(
+                attrs={
+                    'class': 'form-control',
+                    'rows': 2,
+                    'placeholder': 'e.g. Freshly prepared, vegetarian, packed in clean containers',
+                }
+            ),
+            'quantity_text': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'e.g. 50 plates or 3 large trays'}
+            ),
+            'servings': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': 1, 'placeholder': 'Estimated people served'}
+            ),
+            'address': forms.Textarea(
+                attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Pickup address / landmark'}
+            ),
+            'photo': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+        }
+
+    def clean_servings(self):
+        """
+        Ensures servings is at least 1.
+
+        Example:
+            >>> form.clean_servings()
+            25
+        """
+        servings = self.cleaned_data.get('servings')
+        if servings is None or servings < 1:
+            raise forms.ValidationError('Servings must be at least 1.')
+        return servings
+
+    def clean_expires_at(self):
+        """
+        Ensures the best-before / expiry time is strictly in the future.
+
+        Example:
+            >>> form.clean_expires_at()
+        """
+        from django.utils import timezone
+
+        expires_at = self.cleaned_data.get('expires_at')
+        if expires_at is not None and expires_at <= timezone.now():
+            raise forms.ValidationError('Expiry date and time must be in the future.')
+        return expires_at
+
+    def clean(self):
+        """
+        Checks that the donor clicked the map to drop a pickup pin (lat and lng).
+
+        Example:
+            >>> form.clean()
+        """
+        cleaned_data = super().clean()
+        lat = cleaned_data.get('lat')
+        lng = cleaned_data.get('lng')
+
+        if lat is None or lng is None:
+            raise forms.ValidationError(
+                'Please click on the map (or use your current location) to drop a pickup pin.'
+            )
+
+        return cleaned_data

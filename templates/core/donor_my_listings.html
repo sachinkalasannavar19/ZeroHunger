@@ -1,0 +1,86 @@
+{# templates/core/donor_my_listings.html #}
+{# My Donations page with status filter pills and Edit/Cancel buttons when modifiable. #}
+{% extends 'layouts/app.html' %}
+
+{% block title %}My Donations — Surplus Food Connect{% endblock %}
+{% block page_title %}My Donations{% endblock %}
+
+{% block page_content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <!-- Status Filter Pills -->
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'donor_my_listings' %}?status=all" class="btn btn-sm {% if status_filter == 'all' %}btn-brand{% else %}btn-outline-secondary{% endif %}">All</a>
+        <a href="{% url 'donor_my_listings' %}?status=available" class="btn btn-sm {% if status_filter == 'available' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Available</a>
+        <a href="{% url 'donor_my_listings' %}?status=claimed" class="btn btn-sm {% if status_filter == 'claimed' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Claimed</a>
+        <a href="{% url 'donor_my_listings' %}?status=collected" class="btn btn-sm {% if status_filter == 'collected' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Collected</a>
+        <a href="{% url 'donor_my_listings' %}?status=expired" class="btn btn-sm {% if status_filter == 'expired' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Expired</a>
+        <a href="{% url 'donor_my_listings' %}?status=cancelled" class="btn btn-sm {% if status_filter == 'cancelled' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Cancelled</a>
+    </div>
+
+    {% if user.profile.verified %}
+        <a href="{% url 'donor_add_listing' %}" class="btn btn-brand btn-sm px-3">
+            <i class="bi bi-plus-circle me-1"></i> Donate Food
+        </a>
+    {% endif %}
+</div>
+
+<div class="card border-0 shadow-sm p-3 bg-white">
+    {% if listing_rows %}
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Food</th>
+                        <th>Type</th>
+                        <th>Quantity</th>
+                        <th>Servings</th>
+                        <th>Status</th>
+                        <th>Time Left</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in listing_rows %}
+                        {% with item=row.listing status_now=row.listing.display_status %}
+                        <tr>
+                            <td class="fw-semibold">{{ item.food_name }}</td>
+                            <td class="small text-muted">{{ item.food_type }}</td>
+                            <td>{{ item.quantity_text }}</td>
+                            <td>{{ item.servings }}</td>
+                            <td>
+                                {% if status_now == 'available' %}
+                                    <span class="badge badge-available">Available</span>
+                                {% elif status_now == 'claimed' %}
+                                    <span class="badge badge-claimed">Claimed</span>
+                                {% elif status_now == 'collected' %}
+                                    <span class="badge badge-collected">Collected</span>
+                                {% elif status_now == 'expired' %}
+                                    <span class="badge badge-expired">Expired</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Cancelled</span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-muted">{{ item.time_left_label }}</td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1">
+                                    <a href="{% url 'donor_listing_detail' item.id %}" class="btn btn-outline-brand btn-sm">View</a>
+                                    {% if row.can_modify %}
+                                        <a href="{% url 'donor_edit_listing' item.id %}" class="btn btn-outline-secondary btn-sm">Edit</a>
+                                        <form method="post" action="{% url 'donor_cancel_listing' item.id %}" class="d-inline" onsubmit="return confirm('Cancel this listing?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">Cancel</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endwith %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="text-muted mb-0 p-3 text-center">No donations found for this filter.</p>
+    {% endif %}
+</div>
+{% endblock %}

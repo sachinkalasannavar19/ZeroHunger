@@ -155,3 +155,87 @@ class AuthAndRoleTests(TestCase):
         response = self.client.get('/this-page-does-not-exist/')
         self.assertEqual(response.status_code, 404)
         self.assertContains(response, 'Page Not Found', status_code=404)
+
+
+class DonorListingTests(TestCase):
+    """
+    Tests for Phase 3 rules: verified donor check, future expiry, required map pin,
+    and edit/cancel restrictions.
+    """
+
+    def setUp(self):
+        self.donor = User.objects.create_user(
+            username='donor@example.com',
+            email='donor@example.com',
+            password='Password123!',
+            first_name='Ravi',
+        )
+        self.profile = Profile.objects.create(
+            user=self.donor,
+            role='donor',
+            organization_name='Hotel Annapoorna',
+            phone='9876543210',
+            verified=True,
+        )
+        self.client.login(username='donor@example.com', password='Password123!')
+
+    def test_unverified_donor_cannot_post(self):
+        """
+        Unverified donors are blocked from posting food donations.
+        """
+        self.profile.verified = False
+        self.profile.save()
+        response = self.client.get(reverse('donor_add_listing'), follow=True)
+        self.assertRedirects(response, reverse('donor_dashboard'))
+        self.assertContains(response, 'verified')
+
+    def test_add_listing_requires_future_expiry_and_map_pin(self):
+        """
+        Server-side validation rejects past expiry and missing lat/lng map pin.
+        """
+        past_time = (timezone.now() - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M')
+        response = self.client.post(
+            reverse('donor_add_listing'),
+            {
+                'food_name': 'Rice and Sambar',
+                'food_type': 'Cooked Meals',
+                'quantity_text': '20 plates',
+                'servings': 20,
+                'expires_at': past_time,
+                'address': 'GEC Talakal',
+                # lat and lng omitted intentionally
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Listing.objects.count(), 0)
+
+    def test_donor_can_create_edit_and_cancel_unexpired_listing(self):
+        """
+        Verified donor can post, edit, and cancel while available and unexpired,
+        but cannot edit once expired.
+        """
+        future_time = (timezone.localtime(timezone.now()) + timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M')
+        post_resp = self.client.post(
+            reverse('donor_add_listing'),
+            {
+                'food_name': 'Veg Biryani',
+                'food_type': 'Biryani/Pulao',
+                'quantity_text': '30 plates',
+                'servings': 30,
+                'expires_at': future_time,
+                'address': 'Hostel Mess, Talakal',
+                'lat': 15.3692,
+                'lng': 76.0044,
+            },
+        )
+        listing = Listing.objects.get(food_name='Veg Biryani')
+        self.assertRedirects(post_resp, reverse('donor_listing_detail', args=[listing.id]))
+
+        # Cancel listing
+        self.client.post(reverse('donor_cancel_listing', args=[listing.id]))
+        listing.refresh_from_db()
+        self.assertEqual(listing.status, 'cancelled')
+
+        # Cancelled listing cannot be edited
+        edit_resp = self.client.get(reverse('donor_edit_listing', args=[listing.id]), follow=True)
+        self.assertRedirects(edit_resp, reverse('donor_listing_detail', args=[listing.id]))

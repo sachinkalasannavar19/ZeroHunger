@@ -15,17 +15,17 @@
         <ul class="nav flex-column flex-grow-1">
             {% if user.profile.role == 'donor' %}
                 <li class="nav-item">
-                    <a class="nav-link active" href="{% url 'donor_dashboard' %}">
+                    <a class="nav-link {% if request.resolver_match.url_name == 'donor_dashboard' %}active{% endif %}" href="{% url 'donor_dashboard' %}">
                         <i class="bi bi-speedometer2 me-2"></i> Dashboard
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="#" title="Coming in Phase 3">
+                    <a class="nav-link {% if request.resolver_match.url_name == 'donor_add_listing' %}active{% endif %}" href="{% url 'donor_add_listing' %}">
                         <i class="bi bi-plus-circle me-2"></i> Donate Food
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="#" title="Coming in Phase 3">
+                    <a class="nav-link {% if request.resolver_match.url_name in 'donor_my_listings,donor_listing_detail,donor_edit_listing' %}active{% endif %}" href="{% url 'donor_my_listings' %}">
                         <i class="bi bi-box-seam me-2"></i> My Donations
                     </a>
                 </li>
@@ -78,6 +78,8 @@
             <ul class="nav flex-column flex-grow-1">
                 {% if user.profile.role == 'donor' %}
                     <li class="nav-item"><a class="nav-link text-white" href="{% url 'donor_dashboard' %}"><i class="bi bi-speedometer2 me-2"></i> Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link text-white" href="{% url 'donor_add_listing' %}"><i class="bi bi-plus-circle me-2"></i> Donate Food</a></li>
+                    <li class="nav-item"><a class="nav-link text-white" href="{% url 'donor_my_listings' %}"><i class="bi bi-box-seam me-2"></i> My Donations</a></li>
                 {% elif user.profile.role == 'ngo' %}
                     <li class="nav-item"><a class="nav-link text-white" href="{% url 'ngo_dashboard' %}"><i class="bi bi-speedometer2 me-2"></i> Dashboard</a></li>
                 {% endif %}

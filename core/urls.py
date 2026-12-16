@@ -20,6 +20,11 @@ urlpatterns = [
     # Role-based redirect and dashboards
     path('dashboard/', views.dashboard_redirect, name='dashboard_redirect'),
     path('donor/dashboard/', views.donor_dashboard, name='donor_dashboard'),
+    path('donor/donate/', views.donor_add_listing, name='donor_add_listing'),
+    path('donor/donations/', views.donor_my_listings, name='donor_my_listings'),
+    path('donor/donations/<int:listing_id>/', views.donor_listing_detail, name='donor_listing_detail'),
+    path('donor/donations/<int:listing_id>/edit/', views.donor_edit_listing, name='donor_edit_listing'),
+    path('donor/donations/<int:listing_id>/cancel/', views.donor_cancel_listing, name='donor_cancel_listing'),
     path('ngo/dashboard/', views.ngo_dashboard, name='ngo_dashboard'),
 
     # Built-in Django password reset flow (emails print to terminal with console backend)

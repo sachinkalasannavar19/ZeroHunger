@@ -1,0 +1,198 @@
+{# templates/core/donor_listing_form.html #}
+{# Add or Edit Food Donation form with Leaflet map pin picker and GPS accuracy check. #}
+{% extends 'layouts/app.html' %}
+
+{% block title %}{% if is_edit %}Edit Food Donation{% else %}Add Food Donation{% endif %} — Surplus Food Connect{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Food Donation{% else %}Add Food Donation{% endif %}{% endblock %}
+
+{% block extra_css %}
+<!-- Leaflet CSS from CDN -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+
+{% block page_content %}
+<div class="card border-0 shadow-sm p-4 bg-white">
+    <h4 class="fw-bold mb-1">{% if is_edit %}Update Surplus Food Details{% else %}Post Surplus Food{% endif %}</h4>
+    <p class="text-muted small mb-4">Provide details about the surplus food and click the map to pin the pickup spot.</p>
+
+    <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <!-- Hidden lat/lng fields updated by the Leaflet map -->
+        {{ form.lat }}
+        {{ form.lng }}
+
+        <div class="row g-4">
+            <!-- Left Column: Food Details -->
+            <div class="col-lg-6">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Food Name *</label>
+                    {{ form.food_name }}
+                    {% for err in form.food_name.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label fw-semibold">Quantity *</label>
+                        {{ form.quantity_text }}
+                        {% for err in form.quantity_text.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label fw-semibold">Estimated Servings *</label>
+                        {{ form.servings }}
+                        {% for err in form.servings.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label fw-semibold">Food Type *</label>
+                        {{ form.food_type }}
+                        {% for err in form.food_type.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label fw-semibold">Best Before (Date &amp; Time) *</label>
+                        {{ form.expires_at }}
+                        {% for err in form.expires_at.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Pickup Address *</label>
+                    {{ form.address }}
+                    {% for err in form.address.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Description (Optional)</label>
+                    {{ form.description }}
+                    {% for err in form.description.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Food Photo (Optional)</label>
+                    {{ form.photo }}
+                    {% for err in form.photo.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+            </div>
+
+            <!-- Right Column: Leaflet Map Pin Picker -->
+            <div class="col-lg-6">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <label class="form-label fw-semibold mb-0">Pickup Location Pin *</label>
+                    <button type="button" id="use-gps-btn" class="btn btn-outline-brand btn-sm">
+                        <i class="bi bi-crosshair me-1"></i> Use my current location
+                    </button>
+                </div>
+
+                <!-- Map Container -->
+                <div id="pickup-map" style="height: 320px; border-radius: 10px; border: 1px solid #d0d7d0;"></div>
+
+                <div id="pin-status" class="small text-muted mt-2">
+                    Click anywhere on the map to drop a pickup pin.
+                </div>
+                <div id="gps-warning" class="alert alert-warning py-2 px-3 small mt-2 d-none"></div>
+            </div>
+        </div>
+
+        <hr class="my-4">
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-brand px-4">
+                {% if is_edit %}Save Changes{% else %}Post Donation{% endif %}
+            </button>
+            <a href="{% url 'donor_my_listings' %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Leaflet JS from CDN -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // Default map centre (GEC Talakal, Koppal or existing listing coordinates)
+    const defaultLat = {{ default_lat }};
+    const defaultLng = {{ default_lng }};
+
+    const latInput = document.getElementById('id_lat');
+    const lngInput = document.getElementById('id_lng');
+    const pinStatus = document.getElementById('pin-status');
+    const gpsWarning = document.getElementById('gps-warning');
+
+    // Initialize Leaflet map with OpenStreetMap tiles
+    const map = L.map('pickup-map').setView([defaultLat, defaultLng], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    let marker = null;
+
+    // Helper function to place or move the pickup pin and update hidden form fields
+    function setPickupPin(lat, lng) {
+        if (marker) {
+            marker.setLatLng([lat, lng]);
+        } else {
+            marker = L.marker([lat, lng]).addTo(map);
+        }
+        latInput.value = lat.toFixed(6);
+        lngInput.value = lng.toFixed(6);
+        pinStatus.textContent = `Pinned at: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    }
+
+    // If editing (or form re-rendered after a validation error), restore existing pin
+    if (latInput.value && lngInput.value) {
+        const savedLat = parseFloat(latInput.value);
+        const savedLng = parseFloat(lngInput.value);
+        if (!isNaN(savedLat) && !isNaN(savedLng)) {
+            setPickupPin(savedLat, savedLng);
+            map.setView([savedLat, savedLng], 15);
+        }
+    }
+
+    // Drop a pin whenever the user clicks the map
+    map.on('click', function (event) {
+        setPickupPin(event.latlng.lat, event.latlng.lng);
+        gpsWarning.classList.add('d-none');
+    });
+
+    // "Use my current location" button with accuracy check
+    const gpsBtn = document.getElementById('use-gps-btn');
+    gpsBtn.addEventListener('click', function () {
+        if (!navigator.geolocation) {
+            gpsWarning.textContent = 'Your browser does not support GPS location. Please click the map.';
+            gpsWarning.classList.remove('d-none');
+            return;
+        }
+
+        pinStatus.textContent = 'Detecting your current location...';
+        gpsWarning.classList.add('d-none');
+
+        navigator.geolocation.getCurrentPosition(
+            function (position) {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                const accuracyMeters = Math.round(position.coords.accuracy);
+
+                setPickupPin(lat, lng);
+                map.setView([lat, lng], 16);
+                pinStatus.textContent = `Pinned at: ${lat.toFixed(5)}, ${lng.toFixed(5)} (GPS accuracy: ±${accuracyMeters} m)`;
+
+                // Warn the user if GPS accuracy is poor (> 200 m)
+                if (accuracyMeters > 200) {
+                    gpsWarning.textContent = `Location accuracy is low (±${accuracyMeters} m). Please drag or click the map to adjust the exact pin.`;
+                    gpsWarning.classList.remove('d-none');
+                }
+            },
+            function () {
+                pinStatus.textContent = 'Could not read GPS location. Please click the map to drop a pin.';
+            },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    });
+</script>
+{% endblock %}

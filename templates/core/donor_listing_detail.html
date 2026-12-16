@@ -1,0 +1,147 @@
+{# templates/core/donor_listing_detail.html #}
+{# Donation Details page with 3-step tracker (Posted, Claimed, Collected) and claiming NGO info. #}
+{% extends 'layouts/app.html' %}
+
+{% block title %}{{ listing.food_name }} — Surplus Food Connect{% endblock %}
+{% block page_title %}Donation Details{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+
+{% block page_content %}
+{% with status_now=listing.display_status %}
+
+<!-- 1. 3-STEP TRACKER: POSTED -> CLAIMED -> COLLECTED -->
+<div class="card border-0 shadow-sm p-4 bg-white mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Donation Tracking</h5>
+        {% if status_now == 'available' %}
+            <span class="badge badge-available px-3 py-2">Available</span>
+        {% elif status_now == 'claimed' %}
+            <span class="badge badge-claimed px-3 py-2">Claimed</span>
+        {% elif status_now == 'collected' %}
+            <span class="badge badge-collected px-3 py-2">Collected</span>
+        {% elif status_now == 'expired' %}
+            <span class="badge badge-expired px-3 py-2">Expired</span>
+        {% else %}
+            <span class="badge bg-secondary px-3 py-2">Cancelled</span>
+        {% endif %}
+    </div>
+
+    <div class="row text-center g-3">
+        <!-- Step 1: Posted -->
+        <div class="col-md-4">
+            <div class="p-3 rounded border border-success bg-light">
+                <i class="bi bi-check-circle-fill fs-3 text-brand"></i>
+                <div class="fw-bold mt-1">1. Posted</div>
+                <small class="text-muted">{{ listing.created_at|date:"d M Y, h:i A" }}</small>
+            </div>
+        </div>
+
+        <!-- Step 2: Claimed -->
+        <div class="col-md-4">
+            <div class="p-3 rounded border {% if claim %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
+                <i class="bi {% if claim %}bi-check-circle-fill text-brand{% else %}bi-circle text-muted{% endif %} fs-3"></i>
+                <div class="fw-bold mt-1">2. Claimed</div>
+                {% if claim %}
+                    <small class="text-muted">{{ claim.claimed_at|date:"d M Y, h:i A" }}</small>
+                {% else %}
+                    <small class="text-muted">Waiting for an NGO</small>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Step 3: Collected -->
+        <div class="col-md-4">
+            <div class="p-3 rounded border {% if claim and claim.collected_at %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
+                <i class="bi {% if claim and claim.collected_at %}bi-check-circle-fill text-brand{% else %}bi-circle text-muted{% endif %} fs-3"></i>
+                <div class="fw-bold mt-1">3. Collected</div>
+                {% if claim and claim.collected_at %}
+                    <small class="text-muted">{{ claim.collected_at|date:"d M Y, h:i A" }}</small>
+                {% else %}
+                    <small class="text-muted">Pending pickup</small>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2. CLAIMING NGO CONTACT CARD (shown once claimed) -->
+{% if claim %}
+<div class="alert alert-success border-0 shadow-sm d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-4">
+    <div>
+        <strong><i class="bi bi-people-fill me-2"></i>Claimed by:</strong>
+        {{ claim.ngo.profile.organization_name }}
+    </div>
+    <div>
+        <strong><i class="bi bi-telephone-fill me-1"></i>Phone:</strong>
+        {{ claim.ngo.profile.phone }}
+    </div>
+</div>
+{% endif %}
+
+<!-- 3. FOOD DETAILS & MAP -->
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm p-4 bg-white h-100">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <div>
+                    <h3 class="fw-bold mb-1">{{ listing.food_name }}</h3>
+                    <span class="text-muted small">{{ listing.food_type }}</span>
+                </div>
+                <div class="text-end">
+                    <small class="text-muted d-block">Pickup Code</small>
+                    <span class="fs-5 fw-bold text-brand">{{ listing.pickup_code }}</span>
+                </div>
+            </div>
+
+            {% if listing.photo %}
+                <img src="{{ listing.photo.url }}" alt="{{ listing.food_name }}" class="img-fluid rounded mb-3" style="max-height: 240px; object-fit: cover;">
+            {% endif %}
+
+            <ul class="list-unstyled d-grid gap-2 mb-4">
+                <li><strong>Quantity:</strong> {{ listing.quantity_text }} ({{ listing.servings }} servings)</li>
+                <li><strong>Best Before:</strong> {{ listing.expires_at|date:"d M Y, h:i A" }} ({{ listing.time_left_label }})</li>
+                <li><strong>Pickup Address:</strong> {{ listing.address }}</li>
+                {% if listing.description %}
+                    <li><strong>Description:</strong> {{ listing.description }}</li>
+                {% endif %}
+            </ul>
+
+            <div class="d-flex flex-wrap gap-2 mt-auto">
+                <a href="{% url 'donor_my_listings' %}" class="btn btn-outline-secondary btn-sm">Back to My Donations</a>
+                {% if can_modify %}
+                    <a href="{% url 'donor_edit_listing' listing.id %}" class="btn btn-brand btn-sm">Edit Listing</a>
+                    <form method="post" action="{% url 'donor_cancel_listing' listing.id %}" class="d-inline" onsubmit="return confirm('Cancel this listing?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Cancel Listing</button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm p-4 bg-white h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-geo-alt-fill text-brand me-1"></i>Pinned Pickup Location</h6>
+            <div id="detail-map" style="height: 280px; border-radius: 10px;"></div>
+        </div>
+    </div>
+</div>
+
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const lat = {{ listing.lat }};
+    const lng = {{ listing.lng }};
+    const detailMap = L.map('detail-map').setView([lat, lng], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(detailMap);
+    L.marker([lat, lng]).addTo(detailMap);
+</script>
+{% endblock %}
