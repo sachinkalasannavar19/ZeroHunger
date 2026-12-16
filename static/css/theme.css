@@ -1,0 +1,84 @@
+/*
+ * static/css/theme.css
+ * Central stylesheet for Surplus Food Connect.
+ * All brand and status colours live as CSS variables at the top so they are easy to change.
+ */
+
+/* ==========================================================================
+   1. COLOUR & FONT VARIABLES (Edit here to change the site theme)
+   ========================================================================== */
+:root {
+    /* Primary brand green used for buttons, highlights, and available badges */
+    --color-primary: #2E7D32;
+
+    /* Dark green used for the left sidebar and hover states */
+    --color-dark: #1B5E20;
+
+    /* Warm gold accent used for UN SDG 2 highlights and callouts */
+    --color-accent: #DDA63A;
+
+    /* Soft warm cream background for pages */
+    --color-background: #FFF8E7;
+
+    /* Dark forest text colour for strong readability */
+    --color-text: #1B2A1F;
+
+    /* Status badge colours for food listings */
+    --color-claimed: #F9A825;
+    --color-collected: #00796B;
+    --color-expired: #C62828;
+
+    /* Font families */
+    --font-heading: 'Poppins', sans-serif;
+    --font-body: 'Inter', sans-serif;
+}
+
+/* ==========================================================================
+   2. BASE TYPOGRAPHY & PAGE BACKGROUND
+   ========================================================================== */
+body {
+    background-color: var(--color-background);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    margin: 0;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+    color: var(--color-text);
+}
+
+/* ==========================================================================
+   3. REUSABLE BRAND BUTTONS & STATUS BADGES
+   ========================================================================== */
+.btn-brand {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #ffffff;
+}
+
+.btn-brand:hover {
+    background-color: var(--color-dark);
+    border-color: var(--color-dark);
+    color: #ffffff;
+}
+
+.badge-available {
+    background-color: var(--color-primary);
+    color: #ffffff;
+}
+
+.badge-claimed {
+    background-color: var(--color-claimed);
+    color: var(--color-text);
+}
+
+.badge-collected {
+    background-color: var(--color-collected);
+    color: #ffffff;
+}
+
+.badge-expired {
+    background-color: var(--color-expired);
+    color: #ffffff;
+}

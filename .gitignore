@@ -1,0 +1,25 @@
+# Surplus Food Connect - Git Ignore File
+# Tells Git which local, secret, or generated files NOT to upload to GitHub.
+
+# Python virtual environment
+venv/
+
+# Local environment secrets (passwords, secret keys)
+.env
+
+# Local fallback SQLite database
+db.sqlite3
+
+# Python bytecode cache folders
+__pycache__/
+*.py[cod]
+*$py.class
+
+# User-uploaded media files (food photos)
+media/
+
+# IDE and OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

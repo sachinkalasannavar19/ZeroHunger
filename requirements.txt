@@ -1,0 +1,11 @@
+# Surplus Food Connect - Python Dependencies
+# Install with: pip install -r requirements.txt
+
+# Django 6.0.x: the main Python web framework that handles URLs, templates, database models, and admin.
+Django>=6.0,<6.1
+
+# PyMySQL: a pure-Python MySQL driver that lets Django talk to our MySQL 8.0 database without needing C compilers.
+PyMySQL>=1.1,<2.0
+
+# python-dotenv: reads secret keys and database settings from the local .env file so passwords stay out of our code.
+python-dotenv>=1.0,<2.0
