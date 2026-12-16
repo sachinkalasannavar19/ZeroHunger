@@ -90,3 +90,49 @@ def send_safe_email(subject, message, recipient_list):
     except Exception:
         logger.exception('Failed to send email "%s" to %s', subject, clean_recipients)
         return False
+
+
+def notify_nearby_ngos_for_listing(listing, send_email=True):
+    """
+    Notifies (and optionally emails) all verified NGOs within DEFAULT_RADIUS_KM (5 km)
+    that have a saved map location about an available listing.
+
+    Example:
+        >>> notify_nearby_ngos_for_listing(listing)
+    """
+    from .models import Profile
+
+    nearby_ngos = Profile.objects.filter(
+        role='ngo',
+        verified=True,
+        lat__isnull=False,
+        lng__isnull=False,
+    ).select_related('user')
+
+    recipient_emails = []
+    for ngo_profile in nearby_ngos:
+        distance = haversine_distance_km(
+            listing.lat,
+            listing.lng,
+            ngo_profile.lat,
+            ngo_profile.lng,
+        )
+        if distance <= settings.DEFAULT_RADIUS_KM:
+            notify_user(
+                ngo_profile.user,
+                f"Available food nearby ({round(distance, 1)} km): {listing.food_name} ({listing.servings} servings).",
+                link='/ngo/dashboard/',
+            )
+            if ngo_profile.user.email:
+                recipient_emails.append(ngo_profile.user.email)
+
+    if send_email and recipient_emails:
+        send_safe_email(
+            subject=f"New Surplus Food Nearby: {listing.food_name}",
+            message=(
+                f"{listing.donor.profile.organization_name} posted {listing.food_name} "
+                f"({listing.servings} servings, {listing.quantity_text}) at {listing.address}.\n"
+                f"Log in to Surplus Food Connect to view and claim it before {listing.expires_at}."
+            ),
+            recipient_list=recipient_emails,
+        )

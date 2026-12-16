@@ -5,6 +5,7 @@ Handles public landing page, role selection, signup, login, role redirects,
 and placeholder Donor/NGO dashboards.
 """
 
+from datetime import timedelta
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login
@@ -18,7 +19,7 @@ from django.utils import timezone
 from .decorators import role_required
 from .forms import ListingForm, LoginForm, ProfileForm, SignupForm
 from .models import Claim, FOOD_TYPE_CHOICES, Listing, Notification, Profile
-from .utils import haversine_distance_km, notify_user, send_safe_email
+from .utils import haversine_distance_km, notify_nearby_ngos_for_listing, notify_user, send_safe_email
 
 
 # ==============================================================================
@@ -252,40 +253,7 @@ def donor_add_listing(request):
             listing.save()
 
             # Notify and email verified NGOs within 5 km (default radius) that have a saved location.
-            nearby_ngos = Profile.objects.filter(
-                role='ngo',
-                verified=True,
-                lat__isnull=False,
-                lng__isnull=False,
-            ).select_related('user')
-
-            recipient_emails = []
-            for ngo_profile in nearby_ngos:
-                distance = haversine_distance_km(
-                    listing.lat,
-                    listing.lng,
-                    ngo_profile.lat,
-                    ngo_profile.lng,
-                )
-                if distance <= settings.DEFAULT_RADIUS_KM:
-                    notify_user(
-                        ngo_profile.user,
-                        f"New surplus food nearby ({round(distance, 1)} km): {listing.food_name} ({listing.servings} servings).",
-                        link=reverse('ngo_dashboard'),
-                    )
-                    if ngo_profile.user.email:
-                        recipient_emails.append(ngo_profile.user.email)
-
-            if recipient_emails:
-                send_safe_email(
-                    subject=f"New Surplus Food Nearby: {listing.food_name}",
-                    message=(
-                        f"{listing.donor.profile.organization_name} posted {listing.food_name} "
-                        f"({listing.servings} servings, {listing.quantity_text}) at {listing.address}.\n"
-                        f"Log in to Surplus Food Connect to view and claim it before {listing.expires_at}."
-                    ),
-                    recipient_list=recipient_emails,
-                )
+            notify_nearby_ngos_for_listing(listing, send_email=True)
 
             messages.success(
                 request,
@@ -555,6 +523,7 @@ def ngo_dashboard(request):
         'map_markers': map_markers,
         'radius_options': settings.RADIUS_OPTIONS_KM,
         'selected_radius': selected_radius,
+        'claim_timeout_minutes': settings.CLAIM_TIMEOUT_MINUTES,
         'search_query': search_query,
         'food_type_filter': food_type_filter,
         'food_type_choices': FOOD_TYPE_CHOICES,
@@ -638,7 +607,8 @@ def ngo_claim_listing(request, listing_id):
 @role_required('ngo')
 def ngo_my_claims(request):
     """
-    Shows all listings claimed by this NGO, with a pickup-code form to Mark Collected.
+    Shows all listings claimed by this NGO, with the collection deadline
+    and a pickup-code form to Mark Collected.
 
     Example:
         GET /ngo/claims/ -> renders templates/core/ngo_my_claims.html
@@ -649,9 +619,20 @@ def ngo_my_claims(request):
         'listing__donor__profile',
     ).order_by('-claimed_at')
 
+    now = timezone.now()
+    claim_rows = []
+    for claim in claims:
+        deadline = claim.claimed_at + timedelta(minutes=settings.CLAIM_TIMEOUT_MINUTES)
+        claim_rows.append({
+            'claim': claim,
+            'deadline': deadline,
+            'is_overdue': claim.collected_at is None and now > deadline,
+        })
+
     unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
     return render(request, 'core/ngo_my_claims.html', {
-        'claims': claims,
+        'claim_rows': claim_rows,
+        'claim_timeout_minutes': settings.CLAIM_TIMEOUT_MINUTES,
         'unread_notifications_count': unread_count,
     })
 

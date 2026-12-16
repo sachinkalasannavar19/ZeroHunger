@@ -1,15 +1,15 @@
 {# templates/core/ngo_my_claims.html #}
-{# My Claims page for NGOs: shows claimed food, donor contact info, and Mark Collected with pickup code check. #}
+{# My Claims page for NGOs: shows claimed food, donor contact info, collection deadline, and Mark Collected. #}
 {% extends 'layouts/app.html' %}
 
 {% block title %}My Claims — Surplus Food Connect{% endblock %}
 {% block page_title %}My Claims{% endblock %}
 
 {% block page_content %}
-{% if claims %}
+{% if claim_rows %}
     <div class="row g-3">
-        {% for claim in claims %}
-            {% with item=claim.listing %}
+        {% for row in claim_rows %}
+            {% with claim=row.claim item=row.claim.listing %}
             <div class="col-12">
                 <div class="card border-0 shadow-sm p-4 bg-white">
                     <div class="row align-items-center g-3">
@@ -26,6 +26,13 @@
                                 {{ item.servings }} servings ({{ item.quantity_text }}) &bull;
                                 Claimed on {{ claim.claimed_at|date:"d M Y, h:i A" }}
                             </p>
+                            {% if item.status == 'claimed' %}
+                                <div class="small mb-2 {% if row.is_overdue %}text-danger fw-semibold{% else %}text-dark{% endif %}">
+                                    <i class="bi bi-hourglass-split me-1"></i>
+                                    <strong>Collect before:</strong> {{ row.deadline|date:"d M Y, h:i A" }}
+                                    ({{ claim_timeout_minutes }} min window)
+                                </div>
+                            {% endif %}
                             <div class="small">
                                 <div><strong>Donor:</strong> {{ item.donor.profile.organization_name }}</div>
                                 <div><strong>Donor Phone:</strong> {{ item.donor.profile.phone }}</div>

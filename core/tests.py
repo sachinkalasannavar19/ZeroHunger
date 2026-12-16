@@ -598,3 +598,51 @@ class AdminAndImpactTests(TestCase):
         )
         filtered = dist_filter.queryset(filter_request, Profile.objects.all())
         self.assertEqual(list(filtered), [p1])
+
+
+class ReleaseStaleClaimsTests(TestCase):
+    """
+    Tests for Phase 7A: release_stale_claims releases overdue uncollected claims
+    on unexpired listings, removes the Claim, and notifies nearby verified NGOs again.
+    """
+
+    def test_release_stale_claims_command(self):
+        donor = User.objects.create_user(username='d7a@example.com', email='d7a@example.com', password='p')
+        Profile.objects.create(user=donor, role='donor', organization_name='Mess', phone='999', verified=True)
+
+        ngo = User.objects.create_user(username='n7a@example.com', email='n7a@example.com', password='p')
+        Profile.objects.create(
+            user=ngo,
+            role='ngo',
+            organization_name='Seva',
+            phone='888',
+            lat=15.3700,
+            lng=76.0050,
+            verified=True,
+        )
+
+        # Unexpired listing claimed 75 minutes ago (> 60 min timeout)
+        listing = Listing.objects.create(
+            donor=donor,
+            food_name='Stale Claim Food',
+            food_type='Cooked Meals',
+            quantity_text='20 plates',
+            servings=20,
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            expires_at=timezone.now() + timedelta(hours=2),
+            status='claimed',
+        )
+        claim = Claim.objects.create(listing=listing, ngo=ngo)
+        # Backdate auto_now_add claimed_at to 75 minutes ago
+        Claim.objects.filter(id=claim.id).update(claimed_at=timezone.now() - timedelta(minutes=75))
+
+        out = StringIO()
+        call_command('release_stale_claims', stdout=out)
+
+        self.assertIn('Released 1 stale claim(s).', out.getvalue())
+        listing.refresh_from_db()
+        self.assertEqual(listing.status, 'available')
+        self.assertEqual(Claim.objects.count(), 0)
+        self.assertEqual(Notification.objects.filter(user=ngo).count(), 1)

@@ -182,8 +182,8 @@ RADIUS_OPTIONS_KM = [2, 5, 10]
 DEFAULT_MAP_LAT = 15.3692
 DEFAULT_MAP_LNG = 76.0044
 
-# How long (in minutes) an NGO has to collect food after claiming (for reference/alerts).
-CLAIM_TIMEOUT_MINUTES = 120
+# How long (in minutes) an NGO has to collect food after claiming before the claim is released.
+CLAIM_TIMEOUT_MINUTES = 60
 
 # Weights used later if sorting/scoring urgent listings (expiry vs distance).
 URGENCY_WEIGHTS = {
