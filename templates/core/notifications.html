@@ -1,0 +1,41 @@
+{# templates/core/notifications.html #}
+{# Notifications page (Screen 9): lists alerts and marks them read upon opening. #}
+{% extends 'layouts/app.html' %}
+
+{% block title %}Notifications — Surplus Food Connect{% endblock %}
+{% block page_title %}Notifications{% endblock %}
+
+{% block page_content %}
+<div class="card border-0 shadow-sm p-4 bg-white">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Recent Alerts</h5>
+        <span class="badge bg-light text-dark border">All marked as read</span>
+    </div>
+
+    {% if notifications_list %}
+        <div class="list-group list-group-flush">
+            {% for note in notifications_list %}
+                <div class="list-group-item px-0 py-3 d-flex justify-content-between align-items-start gap-3">
+                    <div class="d-flex gap-3 align-items-start">
+                        <span class="fs-4 {% if not note.is_read %}text-brand{% else %}text-muted{% endif %}">
+                            <i class="bi bi-bell-fill"></i>
+                        </span>
+                        <div>
+                            <div class="{% if not note.is_read %}fw-semibold{% endif %}">
+                                {{ note.message }}
+                            </div>
+                            <small class="text-muted">{{ note.created_at|date:"d M Y, h:i A" }}</small>
+                        </div>
+                    </div>
+
+                    {% if note.link %}
+                        <a href="{{ note.link }}" class="btn btn-outline-brand btn-sm flex-shrink-0">View</a>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="text-muted text-center py-4 mb-0">No notifications yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

@@ -4,11 +4,15 @@ Short, focused unit tests for core business rules and utilities.
 """
 
 from datetime import timedelta
+from io import StringIO
+from unittest.mock import patch
 from django.contrib.auth.models import User
+from django.core import mail
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
-from .models import Claim, Listing, Profile
+from .models import Claim, Listing, Notification, Profile
 from .utils import haversine_distance_km
 
 
@@ -369,3 +373,144 @@ class NgoFlowTests(TestCase):
 
         home_resp = self.client.get(reverse('home'))
         self.assertEqual(home_resp.context['meals_saved'], 25)
+
+
+class NotificationAndExpiryTests(TestCase):
+    """
+    Tests for Phase 5 rules: nearby NGO notifications & email, claim/collect alerts,
+    safe email error handling, marking notifications read, and mark_expired command.
+    """
+
+    def setUp(self):
+        self.donor = User.objects.create_user(
+            username='donor5@example.com',
+            email='donor5@example.com',
+            password='Password123!',
+            first_name='Donor Five',
+        )
+        Profile.objects.create(
+            user=self.donor,
+            role='donor',
+            organization_name='GEC Hostel',
+            phone='9999911111',
+            verified=True,
+        )
+
+        # Verified NGO within 5 km
+        self.near_ngo = User.objects.create_user(
+            username='nearngo@example.com',
+            email='nearngo@example.com',
+            password='Password123!',
+        )
+        Profile.objects.create(
+            user=self.near_ngo,
+            role='ngo',
+            organization_name='Talakal Seva',
+            phone='8888822222',
+            address='Talakal',
+            lat=15.3700,
+            lng=76.0050,
+            verified=True,
+        )
+
+        # Verified NGO outside 5 km (~20 km away)
+        self.far_ngo = User.objects.create_user(
+            username='farngo@example.com',
+            email='farngo@example.com',
+            password='Password123!',
+        )
+        Profile.objects.create(
+            user=self.far_ngo,
+            role='ngo',
+            organization_name='Far Seva',
+            phone='7777733333',
+            address='Far Town',
+            lat=15.5500,
+            lng=76.0050,
+            verified=True,
+        )
+
+    def test_new_listing_notifies_nearby_ngo_and_claim_notifies_donor(self):
+        """
+        Posting notifies & emails only verified NGOs within 5 km.
+        Claiming notifies & emails the donor; opening /notifications/ marks them read.
+        """
+        self.client.login(username='donor5@example.com', password='Password123!')
+        future_time = (timezone.localtime(timezone.now()) + timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M')
+        self.client.post(
+            reverse('donor_add_listing'),
+            {
+                'food_name': 'Idli Vada',
+                'food_type': 'Breakfast Items',
+                'quantity_text': '30 plates',
+                'servings': 30,
+                'expires_at': future_time,
+                'address': 'GEC Talakal',
+                'lat': 15.3692,
+                'lng': 76.0044,
+            },
+        )
+        # Only near_ngo gets notified and emailed
+        self.assertEqual(Notification.objects.filter(user=self.near_ngo).count(), 1)
+        self.assertEqual(Notification.objects.filter(user=self.far_ngo).count(), 0)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('nearngo@example.com', mail.outbox[0].to)
+
+        # Near NGO opens /notifications/ -> marks unread as read
+        self.client.post(reverse('logout'))
+        self.client.login(username='nearngo@example.com', password='Password123!')
+        self.client.get(reverse('notifications'))
+        self.assertEqual(Notification.objects.filter(user=self.near_ngo, is_read=False).count(), 0)
+
+        # Near NGO claims listing -> donor gets notification and email with NGO name & phone
+        listing = Listing.objects.get(food_name='Idli Vada')
+        self.client.post(reverse('ngo_claim_listing', args=[listing.id]))
+        donor_notes = Notification.objects.filter(user=self.donor)
+        self.assertEqual(donor_notes.count(), 1)
+        self.assertIn('Talakal Seva', donor_notes.first().message)
+        self.assertIn('8888822222', donor_notes.first().message)
+        self.assertEqual(len(mail.outbox), 2)
+
+    @patch('core.utils.send_mail', side_effect=Exception('SMTP server unreachable'))
+    def test_email_failure_does_not_crash_listing_post(self, mock_send_mail):
+        """
+        If email sending raises an error, send_safe_email catches & logs it without breaking the page.
+        """
+        self.client.login(username='donor5@example.com', password='Password123!')
+        future_time = (timezone.localtime(timezone.now()) + timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M')
+        resp = self.client.post(
+            reverse('donor_add_listing'),
+            {
+                'food_name': 'Sambar Rice',
+                'food_type': 'Cooked Meals',
+                'quantity_text': '15 plates',
+                'servings': 15,
+                'expires_at': future_time,
+                'address': 'GEC Talakal',
+                'lat': 15.3692,
+                'lng': 76.0044,
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(Listing.objects.filter(food_name='Sambar Rice').exists())
+
+    def test_mark_expired_command(self):
+        """
+        mark_expired sets overdue available listings to 'expired' and prints exact count.
+        """
+        Listing.objects.create(
+            donor=self.donor,
+            food_name='Old Bread',
+            food_type='Snacks and Bakery',
+            quantity_text='10 packs',
+            servings=10,
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            expires_at=timezone.now() - timedelta(minutes=15),
+            status='available',
+        )
+        out = StringIO()
+        call_command('mark_expired', stdout=out)
+        self.assertIn('Marked 1 listing(s) as expired.', out.getvalue())
+        self.assertEqual(Listing.objects.get(food_name='Old Bread').status, 'expired')

@@ -6,7 +6,9 @@ and delete selected listings.
 """
 
 from django.contrib import admin
+from django.urls import reverse
 from .models import Claim, Listing, Notification, Profile, Rating
+from .utils import notify_user
 
 
 # ==============================================================================
@@ -16,12 +18,19 @@ from .models import Claim, Listing, Notification, Profile, Rating
 @admin.action(description='Verify selected NGOs')
 def verify_ngos(modeladmin, request, queryset):
     """
-    Marks selected NGO profiles as verified=True so they can view and claim food.
+    Marks selected NGO profiles as verified=True and notifies each NGO.
 
     Example:
         Select unverified NGO rows in Django Admin -> Choose 'Verify selected NGOs'.
     """
+    ngo_profiles = list(queryset.filter(role='ngo').select_related('user'))
     updated_count = queryset.filter(role='ngo').update(verified=True)
+    for profile in ngo_profiles:
+        notify_user(
+            profile.user,
+            'Your NGO account has been verified! You can now browse and claim nearby food.',
+            link=reverse('ngo_dashboard'),
+        )
     modeladmin.message_user(
         request,
         f"{updated_count} NGO profile(s) verified successfully.",
@@ -31,12 +40,20 @@ def verify_ngos(modeladmin, request, queryset):
 @admin.action(description='Reject selected NGOs (set verified=False only)')
 def reject_ngos(modeladmin, request, queryset):
     """
-    Marks selected NGO profiles as verified=False without deleting their User account.
+    Marks selected NGO profiles as verified=False without deleting their User account,
+    and notifies each NGO.
 
     Example:
         Select NGO rows in Django Admin -> Choose 'Reject selected NGOs'.
     """
+    ngo_profiles = list(queryset.filter(role='ngo').select_related('user'))
     updated_count = queryset.filter(role='ngo').update(verified=False)
+    for profile in ngo_profiles:
+        notify_user(
+            profile.user,
+            'Your NGO verification status was set to unverified. Please contact admin for details.',
+            link=reverse('ngo_dashboard'),
+        )
     modeladmin.message_user(
         request,
         f"{updated_count} NGO profile(s) set to unverified (accounts kept).",

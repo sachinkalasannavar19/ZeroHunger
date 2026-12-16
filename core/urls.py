@@ -29,6 +29,7 @@ urlpatterns = [
     path('ngo/claim/<int:listing_id>/', views.ngo_claim_listing, name='ngo_claim_listing'),
     path('ngo/claims/', views.ngo_my_claims, name='ngo_my_claims'),
     path('ngo/claims/<int:claim_id>/collect/', views.ngo_mark_collected, name='ngo_mark_collected'),
+    path('notifications/', views.notifications_view, name='notifications'),
     path('profile/', views.profile_view, name='profile'),
 
     # Built-in Django password reset flow (emails print to terminal with console backend)

@@ -43,7 +43,7 @@
             {% endif %}
 
             <li class="nav-item">
-                <a class="nav-link" href="#" title="Coming in Phase 5">
+                <a class="nav-link {% if request.resolver_match.url_name == 'notifications' %}active{% endif %}" href="{% url 'notifications' %}">
                     <i class="bi bi-bell me-2"></i> Notifications
                 </a>
             </li>
@@ -79,6 +79,7 @@
                     <li class="nav-item"><a class="nav-link text-white" href="{% url 'ngo_dashboard' %}"><i class="bi bi-geo-alt me-2"></i> Available Food</a></li>
                     <li class="nav-item"><a class="nav-link text-white" href="{% url 'ngo_my_claims' %}"><i class="bi bi-bag-check me-2"></i> My Claims</a></li>
                 {% endif %}
+                <li class="nav-item"><a class="nav-link text-white" href="{% url 'notifications' %}"><i class="bi bi-bell me-2"></i> Notifications</a></li>
                 <li class="nav-item"><a class="nav-link text-white" href="{% url 'profile' %}"><i class="bi bi-person me-2"></i> Profile</a></li>
             </ul>
             <form method="post" action="{% url 'logout' %}">
@@ -101,7 +102,7 @@
 
             <div class="d-flex align-items-center gap-3">
                 <!-- Notification Bell -->
-                <a href="#" class="text-decoration-none text-dark position-relative" title="Notifications">
+                <a href="{% url 'notifications' %}" class="text-decoration-none text-dark position-relative" title="Notifications">
                     <i class="bi bi-bell fs-5"></i>
                     <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.65rem;">
                         {{ unread_notifications_count|default:0 }}

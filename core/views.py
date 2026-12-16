@@ -13,11 +13,12 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from .decorators import role_required
 from .forms import ListingForm, LoginForm, ProfileForm, SignupForm
 from .models import Claim, FOOD_TYPE_CHOICES, Listing, Notification, Profile
-from .utils import haversine_distance_km
+from .utils import haversine_distance_km, notify_user, send_safe_email
 
 
 # ==============================================================================
@@ -249,6 +250,43 @@ def donor_add_listing(request):
             listing = form.save(commit=False)
             listing.donor = request.user
             listing.save()
+
+            # Notify and email verified NGOs within 5 km (default radius) that have a saved location.
+            nearby_ngos = Profile.objects.filter(
+                role='ngo',
+                verified=True,
+                lat__isnull=False,
+                lng__isnull=False,
+            ).select_related('user')
+
+            recipient_emails = []
+            for ngo_profile in nearby_ngos:
+                distance = haversine_distance_km(
+                    listing.lat,
+                    listing.lng,
+                    ngo_profile.lat,
+                    ngo_profile.lng,
+                )
+                if distance <= settings.DEFAULT_RADIUS_KM:
+                    notify_user(
+                        ngo_profile.user,
+                        f"New surplus food nearby ({round(distance, 1)} km): {listing.food_name} ({listing.servings} servings).",
+                        link=reverse('ngo_dashboard'),
+                    )
+                    if ngo_profile.user.email:
+                        recipient_emails.append(ngo_profile.user.email)
+
+            if recipient_emails:
+                send_safe_email(
+                    subject=f"New Surplus Food Nearby: {listing.food_name}",
+                    message=(
+                        f"{listing.donor.profile.organization_name} posted {listing.food_name} "
+                        f"({listing.servings} servings, {listing.quantity_text}) at {listing.address}.\n"
+                        f"Log in to Surplus Food Connect to view and claim it before {listing.expires_at}."
+                    ),
+                    recipient_list=recipient_emails,
+                )
+
             messages.success(
                 request,
                 f"Food donation '{listing.food_name}' posted! Pickup code: {listing.pickup_code}",
@@ -570,6 +608,26 @@ def ngo_claim_listing(request, listing_id):
         listing.status = 'claimed'
         listing.save()
 
+    # Send notification and email AFTER the database transaction succeeds.
+    ngo_name = profile.organization_name
+    ngo_phone = profile.phone
+    notify_user(
+        listing.donor,
+        f"'{listing.food_name}' was claimed by {ngo_name} (Phone: {ngo_phone}).",
+        link=reverse('donor_listing_detail', args=[listing.id]),
+    )
+    if listing.donor.email:
+        send_safe_email(
+            subject=f"Your Food Donation Was Claimed: {listing.food_name}",
+            message=(
+                f"Good news! {ngo_name} has claimed your listing '{listing.food_name}' "
+                f"({listing.servings} servings).\n"
+                f"NGO Phone: {ngo_phone}\n"
+                f"Pickup Code to share at handoff: {listing.pickup_code}"
+            ),
+            recipient_list=[listing.donor.email],
+        )
+
     messages.success(
         request,
         f"You claimed '{listing.food_name}'! Contact the donor and collect before expiry.",
@@ -629,8 +687,36 @@ def ngo_mark_collected(request, claim_id):
         claim.listing.status = 'collected'
         claim.listing.save()
 
+    # Notify the donor that their food has been collected.
+    ngo_name = request.user.profile.organization_name
+    notify_user(
+        claim.listing.donor,
+        f"'{claim.listing.food_name}' ({claim.listing.servings} servings) has been collected by {ngo_name}!",
+        link=reverse('donor_listing_detail', args=[claim.listing.id]),
+    )
+
     messages.success(
         request,
         f"Marked '{claim.listing.food_name}' as collected! Thank you for rescuing {claim.listing.servings} meals.",
     )
     return redirect('ngo_my_claims')
+
+
+@login_required
+def notifications_view(request):
+    """
+    Displays all notifications for the logged-in user and marks unread ones as read.
+
+    Example:
+        GET /notifications/ -> shows notifications and sets is_read=True
+    """
+    notifications_list = list(
+        Notification.objects.filter(user=request.user).order_by('-created_at')
+    )
+    # Mark all unread notifications as read when opening this page.
+    Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
+
+    return render(request, 'core/notifications.html', {
+        'notifications_list': notifications_list,
+        'unread_notifications_count': 0,
+    })

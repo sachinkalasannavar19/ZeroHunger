@@ -42,3 +42,51 @@ def haversine_distance_km(lat1, lng1, lat2, lng2):
     # Step 6: Multiply the central angle by Earth's radius to get distance in km.
     distance_km = earth_radius_km * central_angle
     return distance_km
+
+
+import logging
+from django.conf import settings
+from django.core.mail import send_mail
+from .models import Notification
+
+logger = logging.getLogger(__name__)
+
+
+def notify_user(user, message, link=''):
+    """
+    Creates an in-app Notification row for the given user.
+
+    Example:
+        >>> notify_user(user, 'New food nearby!', '/ngo/dashboard/')
+    """
+    Notification.objects.create(
+        user=user,
+        message=message,
+        link=link,
+    )
+
+
+def send_safe_email(subject, message, recipient_list):
+    """
+    Sends an email using Django's configured EMAIL_BACKEND.
+    Catches and logs any error so a failed email never crashes a web page.
+
+    Example:
+        >>> send_safe_email('Food Claimed', 'Your food was claimed.', ['donor@example.com'])
+    """
+    clean_recipients = [email for email in recipient_list if email]
+    if not clean_recipients:
+        return False
+
+    try:
+        send_mail(
+            subject=subject,
+            message=message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=clean_recipients,
+            fail_silently=False,
+        )
+        return True
+    except Exception:
+        logger.exception('Failed to send email "%s" to %s', subject, clean_recipients)
+        return False
