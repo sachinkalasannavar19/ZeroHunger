@@ -8,8 +8,9 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    # Public landing page
+    # Public landing page and public Impact page
     path('', views.home, name='home'),
+    path('impact/', views.impact_view, name='impact'),
 
     # Role selection, signup, login, logout
     path('choose-role/', views.choose_role, name='choose_role'),

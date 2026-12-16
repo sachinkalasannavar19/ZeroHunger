@@ -720,3 +720,75 @@ def notifications_view(request):
         'notifications_list': notifications_list,
         'unread_notifications_count': 0,
     })
+
+
+def impact_view(request):
+    """
+    Public Impact page showing real database counters (Meals Saved, Donors, Verified NGOs)
+    and a 6-month Chart.js line chart of meals saved (0 when empty).
+
+    Example:
+        GET /impact/ -> renders templates/core/impact.html
+    """
+    # Real meals saved = sum of servings on COLLECTED listings only.
+    meals_result = Listing.objects.filter(status='collected').aggregate(total=Sum('servings'))
+    meals_saved = meals_result['total'] or 0
+    donor_count = Profile.objects.filter(role='donor', verified=True).count()
+    ngo_count = Profile.objects.filter(role='ngo', verified=True).count()
+
+    # Build the last 6 calendar months (oldest first -> current month last).
+    local_now = timezone.localtime(timezone.now())
+    current_year = local_now.year
+    current_month = local_now.month
+
+    months = []
+    for offset in range(5, -1, -1):
+        month_num = current_month - offset
+        year_num = current_year
+        while month_num <= 0:
+            month_num += 12
+            year_num -= 1
+        months.append((year_num, month_num))
+
+    # Month short names for Chart.js labels.
+    month_names = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    chart_labels = []
+    chart_data = []
+
+    collected_listings = Listing.objects.filter(status='collected').select_related('claim')
+
+    for year_num, month_num in months:
+        chart_labels.append(f"{month_names[month_num]} {year_num}")
+        month_servings = 0
+
+        for item in collected_listings:
+            # Use claim.collected_at if present; fall back to listing.created_at.
+            if hasattr(item, 'claim') and item.claim.collected_at is not None:
+                event_time = timezone.localtime(item.claim.collected_at)
+            else:
+                event_time = timezone.localtime(item.created_at)
+
+            if event_time.year == year_num and event_time.month == month_num:
+                month_servings += item.servings
+
+        chart_data.append(month_servings)
+
+    # Use the sidebar layout for logged-in Donors/NGOs, or public navbar for visitors.
+    if request.user.is_authenticated and hasattr(request.user, 'profile'):
+        base_layout = 'layouts/app.html'
+        unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+    else:
+        base_layout = 'layouts/public.html'
+        unread_count = 0
+
+    return render(request, 'core/impact.html', {
+        'base_layout': base_layout,
+        'meals_saved': meals_saved,
+        'donor_count': donor_count,
+        'ngo_count': ngo_count,
+        'chart_labels': chart_labels,
+        'chart_data': chart_data,
+        'unread_notifications_count': unread_count,
+        'contact_email': settings.CONTACT_EMAIL,
+        'contact_phone': settings.CONTACT_PHONE,
+    })

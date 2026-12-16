@@ -6,13 +6,15 @@ Short, focused unit tests for core business rules and utilities.
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
+from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
-from .models import Claim, Listing, Notification, Profile
+from .admin import DistanceFromCollegeFilter, PendingNGOAdmin, ProfileAdmin
+from .models import Claim, Listing, Notification, PendingNGO, Profile
 from .utils import haversine_distance_km
 
 
@@ -514,3 +516,85 @@ class NotificationAndExpiryTests(TestCase):
         call_command('mark_expired', stdout=out)
         self.assertIn('Marked 1 listing(s) as expired.', out.getvalue())
         self.assertEqual(Listing.objects.get(food_name='Old Bread').status, 'expired')
+
+
+class AdminAndImpactTests(TestCase):
+    """
+    Tests for Phase 6 rules: public Impact page (0 when empty, real 6-month chart),
+    PendingNGO admin queryset, and Haversine DistanceFromCollegeFilter.
+    """
+
+    def test_impact_page_public_and_counts_only_collected_servings(self):
+        """
+        Impact page is public, shows 0 when empty, and sums only collected listings.
+        """
+        resp_empty = self.client.get(reverse('impact'))
+        self.assertEqual(resp_empty.status_code, 200)
+        self.assertEqual(resp_empty.context['meals_saved'], 0)
+        self.assertEqual(len(resp_empty.context['chart_labels']), 6)
+        self.assertEqual(resp_empty.context['chart_data'], [0, 0, 0, 0, 0, 0])
+
+        donor = User.objects.create_user(username='d6@example.com', email='d6@example.com', password='pass12345')
+        Profile.objects.create(user=donor, role='donor', organization_name='Hotel', phone='99999', verified=True)
+        ngo = User.objects.create_user(username='n6@example.com', email='n6@example.com', password='pass12345')
+        Profile.objects.create(user=ngo, role='ngo', organization_name='NGO', phone='88888', verified=True)
+
+        # Available listing (not collected -> must NOT count toward meals_saved)
+        Listing.objects.create(
+            donor=donor,
+            food_name='Available Meal',
+            food_type='Cooked Meals',
+            quantity_text='50 plates',
+            servings=50,
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            expires_at=timezone.now() + timedelta(hours=2),
+            status='available',
+        )
+
+        # Collected listing -> MUST count toward meals_saved and current month chart point
+        collected_item = Listing.objects.create(
+            donor=donor,
+            food_name='Collected Meal',
+            food_type='Cooked Meals',
+            quantity_text='45 plates',
+            servings=45,
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            expires_at=timezone.now() + timedelta(hours=2),
+            status='collected',
+        )
+        Claim.objects.create(listing=collected_item, ngo=ngo, collected_at=timezone.now())
+
+        resp = self.client.get(reverse('impact'))
+        self.assertEqual(resp.context['meals_saved'], 45)
+        self.assertEqual(resp.context['chart_data'][-1], 45)
+
+    def test_pending_ngo_admin_and_distance_filter(self):
+        """
+        PendingNGOAdmin returns only unverified NGOs; DistanceFromCollegeFilter filters by km.
+        """
+        u1 = User.objects.create_user(username='ngo_pending@example.com', password='p')
+        p1 = Profile.objects.create(user=u1, role='ngo', organization_name='Pending Near', phone='1', lat=15.37, lng=76.005, verified=False)
+
+        u2 = User.objects.create_user(username='ngo_far@example.com', password='p')
+        p2 = Profile.objects.create(user=u2, role='ngo', organization_name='Verified Far', phone='2', lat=15.60, lng=76.005, verified=True)
+
+        factory = RequestFactory()
+        request = factory.get('/admin/core/pendingngo/')
+        pending_admin = PendingNGOAdmin(PendingNGO, AdminSite())
+        pending_qs = pending_admin.get_queryset(request)
+        self.assertEqual(list(pending_qs), [p1])
+
+        profile_admin = ProfileAdmin(Profile, AdminSite())
+        filter_request = factory.get('/admin/core/profile/', {'distance_college': 'within_5'})
+        dist_filter = DistanceFromCollegeFilter(
+            filter_request,
+            filter_request.GET.copy(),
+            Profile,
+            profile_admin,
+        )
+        filtered = dist_filter.queryset(filter_request, Profile.objects.all())
+        self.assertEqual(list(filtered), [p1])

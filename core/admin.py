@@ -1,27 +1,73 @@
 """
 core/admin.py
 Registers all Surplus Food Connect models in Django Admin.
-Includes custom admin actions to verify NGOs, reject NGOs (keeping their account),
-and delete selected listings.
+Includes custom admin actions to verify/reject NGOs, a Haversine distance filter
+from GEC Talakal, and a dedicated 'Pending NGO Approvals' list.
 """
 
+from django.conf import settings
 from django.contrib import admin
 from django.urls import reverse
-from .models import Claim, Listing, Notification, Profile, Rating
-from .utils import notify_user
+from .models import Claim, Listing, Notification, PendingNGO, Profile, Rating
+from .utils import haversine_distance_km, notify_user
 
 
 # ==============================================================================
-# 1. PROFILE ADMIN (with Verify NGO and Reject NGO actions)
+# 1. CUSTOM FILTER: DISTANCE FROM GEC TALAKAL (USING HAVERSINE)
 # ==============================================================================
 
-@admin.action(description='Verify selected NGOs')
+class DistanceFromCollegeFilter(admin.SimpleListFilter):
+    """
+    Filters profiles in Django Admin by their Haversine distance from GEC Talakal, Koppal.
+    """
+    title = 'distance from GEC Talakal'
+    parameter_name = 'distance_college'
+
+    def lookups(self, request, model_admin):
+        return [
+            ('within_5', 'Within 5 km'),
+            ('within_10', 'Within 10 km'),
+            ('over_10', 'More than 10 km'),
+            ('no_pin', 'No map pin saved'),
+        ]
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        if not value:
+            return queryset
+
+        if value == 'no_pin':
+            return queryset.filter(lat__isnull=True) | queryset.filter(lng__isnull=True)
+
+        matching_ids = []
+        for profile in queryset.exclude(lat__isnull=True).exclude(lng__isnull=True):
+            dist = haversine_distance_km(
+                settings.DEFAULT_MAP_LAT,
+                settings.DEFAULT_MAP_LNG,
+                profile.lat,
+                profile.lng,
+            )
+            if value == 'within_5' and dist <= 5:
+                matching_ids.append(profile.id)
+            elif value == 'within_10' and dist <= 10:
+                matching_ids.append(profile.id)
+            elif value == 'over_10' and dist > 10:
+                matching_ids.append(profile.id)
+
+        return queryset.filter(id__in=matching_ids)
+
+
+# ==============================================================================
+# 2. PROFILE ADMIN & PENDING NGO APPROVALS
+# ==============================================================================
+
+@admin.action(description='Approve / Verify selected NGOs')
 def verify_ngos(modeladmin, request, queryset):
     """
     Marks selected NGO profiles as verified=True and notifies each NGO.
 
     Example:
-        Select unverified NGO rows in Django Admin -> Choose 'Verify selected NGOs'.
+        Select unverified NGO rows in Django Admin -> Choose 'Approve / Verify selected NGOs'.
     """
     ngo_profiles = list(queryset.filter(role='ngo').select_related('user'))
     updated_count = queryset.filter(role='ngo').update(verified=True)
@@ -62,14 +108,77 @@ def reject_ngos(modeladmin, request, queryset):
 
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
-    list_display = ('organization_name', 'user', 'role', 'phone', 'verified')
-    list_filter = ('role', 'verified')
-    search_fields = ('organization_name', 'user__username', 'user__email', 'phone')
+    list_display = (
+        'organization_name',
+        'user',
+        'role',
+        'phone',
+        'address',
+        'location_pin',
+        'date_joined',
+        'verified',
+    )
+    list_filter = ('role', 'verified', DistanceFromCollegeFilter)
+    search_fields = (
+        'organization_name',
+        'user__first_name',
+        'user__username',
+        'user__email',
+        'phone',
+        'address',
+    )
     actions = [verify_ngos, reject_ngos]
+
+    @admin.display(description='Map Pin')
+    def location_pin(self, obj):
+        if obj.lat is not None and obj.lng is not None:
+            return f"{obj.lat:.4f}, {obj.lng:.4f}"
+        return 'Not pinned'
+
+    @admin.display(description='Joined', ordering='user__date_joined')
+    def date_joined(self, obj):
+        return obj.user.date_joined
+
+
+@admin.register(PendingNGO)
+class PendingNGOAdmin(admin.ModelAdmin):
+    """
+    Dedicated Admin view showing only unverified NGOs waiting for approval.
+    """
+    list_display = (
+        'organization_name',
+        'phone',
+        'address',
+        'location_pin',
+        'date_joined',
+        'verified',
+    )
+    list_filter = (DistanceFromCollegeFilter,)
+    search_fields = (
+        'organization_name',
+        'user__first_name',
+        'user__email',
+        'phone',
+        'address',
+    )
+    actions = [verify_ngos, reject_ngos]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(role='ngo', verified=False)
+
+    @admin.display(description='Map Pin')
+    def location_pin(self, obj):
+        if obj.lat is not None and obj.lng is not None:
+            return f"{obj.lat:.4f}, {obj.lng:.4f}"
+        return 'Not pinned'
+
+    @admin.display(description='Joined', ordering='user__date_joined')
+    def date_joined(self, obj):
+        return obj.user.date_joined
 
 
 # ==============================================================================
-# 2. LISTING ADMIN (with Delete selected listings action)
+# 3. LISTING ADMIN (with Delete selected listings action)
 # ==============================================================================
 
 @admin.action(description='Delete selected listings')
@@ -105,7 +214,7 @@ class ListingAdmin(admin.ModelAdmin):
 
 
 # ==============================================================================
-# 3. CLAIM ADMIN
+# 4. CLAIM, RATING & NOTIFICATION ADMIN
 # ==============================================================================
 
 @admin.register(Claim)
@@ -115,20 +224,12 @@ class ClaimAdmin(admin.ModelAdmin):
     search_fields = ('listing__food_name', 'ngo__username')
 
 
-# ==============================================================================
-# 4. RATING ADMIN
-# ==============================================================================
-
 @admin.register(Rating)
 class RatingAdmin(admin.ModelAdmin):
     list_display = ('claim', 'rater', 'ratee', 'score', 'created_at')
     list_filter = ('score', 'created_at')
     search_fields = ('rater__username', 'ratee__username', 'comment')
 
-
-# ==============================================================================
-# 5. NOTIFICATION ADMIN
-# ==============================================================================
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):

@@ -306,3 +306,18 @@ class Notification(models.Model):
     def __str__(self):
         status_label = 'Read' if self.is_read else 'Unread'
         return f"[{status_label}] {self.user.username}: {self.message[:40]}"
+
+
+class PendingNGO(Profile):
+    """
+    Proxy model used in Django Admin to show a dedicated 'Pending NGO Approvals' list
+    without creating a second database table.
+
+    Example:
+        PendingNGO.objects.filter(role='ngo', verified=False)
+    """
+
+    class Meta:
+        proxy = True
+        verbose_name = 'Pending NGO Approval'
+        verbose_name_plural = 'Pending NGO Approvals'

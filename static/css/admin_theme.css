@@ -1,0 +1,41 @@
+/*
+ * static/css/admin_theme.css
+ * Simple CSS override to match Django Admin with our Surplus Food Connect green palette.
+ */
+
+:root {
+    --primary: #2E7D32;
+    --secondary: #1B5E20;
+    --accent: #DDA63A;
+    --header-bg: #1B5E20;
+    --header-color: #ffffff;
+    --header-link-color: #FFF8E7;
+    --link-fg: #2E7D32;
+    --link-hover-color: #1B5E20;
+    --button-bg: #2E7D32;
+    --button-hover-bg: #1B5E20;
+    --default-button-bg: #2E7D32;
+    --default-button-hover-bg: #1B5E20;
+}
+
+#header {
+    background: #1B5E20;
+    color: #ffffff;
+}
+
+#header a:link,
+#header a:visited {
+    color: #FFF8E7;
+}
+
+div.breadcrumbs {
+    background: #2E7D32;
+    color: #ffffff;
+}
+
+.module h2,
+.module caption,
+.inline-group h2 {
+    background: #2E7D32;
+    color: #ffffff;
+}

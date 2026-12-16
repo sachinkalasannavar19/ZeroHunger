@@ -11,13 +11,20 @@
 
 {% block page_content %}
 <div class="card border-0 shadow-sm p-4 bg-white">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h4 class="fw-bold mb-0">{{ profile.organization_name }}</h4>
-            <small class="text-muted">{{ user.email }} &bull; {{ profile.get_role_display }}</small>
+    <!-- Initials Avatar Header (Screen 11 style, no image upload) -->
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4 pb-3 border-bottom">
+        <div class="d-flex align-items-center gap-3">
+            <span class="avatar-initials" style="width: 64px; height: 64px; font-size: 1.5rem;">
+                {{ user.first_name|default:profile.organization_name|slice:":1"|upper }}
+            </span>
+            <div>
+                <h4 class="fw-bold mb-0">{{ user.first_name|default:profile.organization_name }}</h4>
+                <div class="text-muted small">{{ profile.organization_name }} &bull; {{ user.email }}</div>
+                <span class="badge bg-light text-dark border mt-1">{{ profile.get_role_display }}</span>
+            </div>
         </div>
         {% if profile.verified %}
-            <span class="badge badge-available px-3 py-2">Verified</span>
+            <span class="badge badge-available px-3 py-2">Verified Account</span>
         {% else %}
             <span class="badge badge-claimed px-3 py-2">Verification Pending</span>
         {% endif %}

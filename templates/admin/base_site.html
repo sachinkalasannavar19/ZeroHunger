@@ -1,0 +1,19 @@
+{# templates/admin/base_site.html #}
+{# Customizes the Django Admin header and loads our green Surplus Food Connect admin theme. #}
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{{ title }} | Surplus Food Connect Admin{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/admin_theme.css' %}">
+{% endblock %}
+
+{% block branding %}
+<div id="site-name">
+    <a href="{% url 'admin:index' %}">
+        Surplus Food Connect &mdash; Admin
+    </a>
+</div>
+{% endblock %}
