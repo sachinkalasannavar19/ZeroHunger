@@ -1,35 +1,159 @@
 {# templates/core/ngo_dashboard.html #}
-{# Placeholder NGO Dashboard. Shows a 'Verification pending' banner until approved in Django Admin. #}
+{# NGO Available Food page (Screen 7): filters, Leaflet map markers, nearby food cards, and safe Claim button. #}
 {% extends 'layouts/app.html' %}
 
-{% block title %}NGO Dashboard — Surplus Food Connect{% endblock %}
-{% block page_title %}NGO Dashboard{% endblock %}
+{% block title %}Available Food — Surplus Food Connect{% endblock %}
+{% block page_title %}Available Food Donations{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
 
 {% block page_content %}
-{% if not user.profile.verified %}
-    <!-- Verification pending banner for unapproved NGOs -->
+{% if not profile.verified %}
+    <!-- Unverified NGO sees warning and NO listings -->
     <div class="alert alert-warning border-warning d-flex align-items-center gap-3 shadow-sm" role="alert">
         <i class="bi bi-hourglass-split fs-3"></i>
         <div>
             <strong>Verification pending:</strong> Your NGO account is waiting for admin approval in Django Admin.
-            Once verified, you will be able to browse and claim nearby food listings.
+            Once verified, you will be able to see and claim nearby food donations.
         </div>
     </div>
-{% endif %}
 
-<div class="card border-0 shadow-sm p-4 bg-white">
-    <h3 class="fw-bold mb-1">Hello, {{ user.profile.organization_name }}!</h3>
-    <p class="text-muted mb-3">
-        Role: <strong>NGO / Receiver</strong> &bull;
-        Status:
-        {% if user.profile.verified %}
-            <span class="badge badge-available">Verified NGO</span>
-        {% else %}
-            <span class="badge badge-claimed">Verification Pending</span>
-        {% endif %}
-    </p>
-    <p class="mb-0">
-        Your NGO dashboard is ready. In the next phase, verified NGOs with a saved location will see available food within 2, 5, or 10 km here.
-    </p>
-</div>
+{% elif not has_location %}
+    <!-- Verified NGO without saved map pin sees a friendly prompt -->
+    <div class="card border-0 shadow-sm p-4 bg-white">
+        <h4 class="fw-bold mb-2"><i class="bi bi-geo-alt-fill text-brand me-2"></i>Set Your NGO Location First</h4>
+        <p class="text-muted mb-3">
+            To show food donations within {{ selected_radius }} km of your NGO, please pin your location on the map in your Profile.
+        </p>
+        <div>
+            <a href="{% url 'profile' %}" class="btn btn-brand">Go to Profile &amp; Pin Location</a>
+        </div>
+    </div>
+
+{% else %}
+    <!-- Search, Food-Type & Radius Filter Bar -->
+    <div class="card border-0 shadow-sm p-3 bg-white mb-4">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold mb-1">Search Food or Area</label>
+                <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search (e.g. Biryani, Talakal)">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold mb-1">Food Type</label>
+                <select name="food_type" class="form-select">
+                    <option value="">All Food Types</option>
+                    {% for value, label in food_type_choices %}
+                        <option value="{{ value }}" {% if food_type_filter == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold mb-1">Search Radius</label>
+                <select name="radius" class="form-select">
+                    {% for km in radius_options %}
+                        <option value="{{ km }}" {% if selected_radius == km %}selected{% endif %}>Within {{ km }} km</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-grid">
+                <button type="submit" class="btn btn-brand"><i class="bi bi-funnel me-1"></i> Filter</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Leaflet Map showing NGO pin + nearby food markers -->
+    <div class="card border-0 shadow-sm p-3 bg-white mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0"><i class="bi bi-map me-1 text-brand"></i>Nearby Food Map (within {{ selected_radius }} km)</h6>
+            <small class="text-muted">{{ nearby_items|length }} listing(s) found</small>
+        </div>
+        <div id="ngo-nearby-map" style="height: 280px; border-radius: 10px;"></div>
+    </div>
+
+    <!-- Nearby Food Cards (nearest first) -->
+    {% if nearby_items %}
+        <div class="row g-3">
+            {% for row in nearby_items %}
+                {% with item=row.listing %}
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm p-3 bg-white">
+                        <div class="row align-items-center g-3">
+                            {% if item.photo %}
+                                <div class="col-md-2">
+                                    <img src="{{ item.photo.url }}" alt="{{ item.food_name }}" class="img-fluid rounded" style="height: 95px; width: 100%; object-fit: cover;">
+                                </div>
+                            {% endif %}
+                            <div class="{% if item.photo %}col-md-7{% else %}col-md-9{% endif %}">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <h5 class="fw-bold mb-0">{{ item.food_name }}</h5>
+                                    <span class="badge bg-light text-dark border">{{ item.food_type }}</span>
+                                    <span class="badge badge-available">{{ row.distance_km }} km away</span>
+                                </div>
+                                <div class="small text-muted d-flex flex-wrap gap-3">
+                                    <span><i class="bi bi-people me-1"></i>{{ item.servings }} servings ({{ item.quantity_text }})</span>
+                                    <span><i class="bi bi-geo-alt me-1"></i>{{ item.address }}</span>
+                                    <span class="text-danger fw-semibold"><i class="bi bi-clock me-1"></i>Expires in: {{ item.time_left_label }}</span>
+                                </div>
+                            </div>
+                            <div class="col-md-3 text-md-end">
+                                <form method="post" action="{% url 'ngo_claim_listing' item.id %}" onsubmit="return confirm('Claim this food donation now?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-brand w-100">
+                                        Claim <i class="bi bi-check2-circle ms-1"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endwith %}
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="card border-0 shadow-sm p-4 bg-white text-center text-muted">
+            No available food donations found within {{ selected_radius }} km right now. Try increasing the radius to 10 km.
+        </div>
+    {% endif %}
+
+    {{ map_markers|json_script:"nearby-markers-data" }}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if profile.verified and has_location %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const ngoLat = {{ profile.lat }};
+    const ngoLng = {{ profile.lng }};
+
+    const map = L.map('ngo-nearby-map').setView([ngoLat, ngoLng], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Draw a dashed radius circle around the NGO's location
+    L.circle([ngoLat, ngoLng], {
+        radius: {{ selected_radius }} * 1000,
+        color: '#2E7D32',
+        fillColor: '#2E7D32',
+        fillOpacity: 0.08,
+        weight: 1.5
+    }).addTo(map);
+
+    // Mark the NGO's own location
+    L.marker([ngoLat, ngoLng]).addTo(map)
+        .bindPopup('<strong>Your NGO Location</strong>');
+
+    // Add a marker for each nearby food listing
+    const markersData = JSON.parse(document.getElementById('nearby-markers-data').textContent);
+    markersData.forEach(function (item) {
+        L.marker([item.lat, item.lng]).addTo(map)
+            .bindPopup(
+                `<strong>${item.food_name}</strong><br>${item.servings} servings &bull; ${item.distance_km} km<br>${item.time_left}`
+            );
+    });
+</script>
+{% endif %}
 {% endblock %}

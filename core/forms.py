@@ -5,7 +5,7 @@ Simple Django forms for user signup and login.
 
 from django import forms
 from django.contrib.auth.models import User
-from .models import Listing
+from .models import Listing, Profile
 
 
 class SignupForm(forms.Form):
@@ -220,4 +220,49 @@ class ListingForm(forms.ModelForm):
                 'Please click on the map (or use your current location) to drop a pickup pin.'
             )
 
+        return cleaned_data
+
+
+class ProfileForm(forms.ModelForm):
+    """
+    Form for NGOs and Donors to update organization name, phone, address, and map pin.
+
+    Example:
+        >>> form = ProfileForm(data={...}, instance=profile)
+        >>> form.is_valid()
+    """
+
+    lat = forms.FloatField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'id_lat'}),
+    )
+    lng = forms.FloatField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'id_lng'}),
+    )
+
+    class Meta:
+        model = Profile
+        fields = ['organization_name', 'phone', 'address', 'lat', 'lng']
+        widgets = {
+            'organization_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'phone': forms.TextInput(attrs={'class': 'form-control'}),
+            'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+        }
+
+    def clean(self):
+        """
+        Requires a saved map pin (lat and lng) when saving the profile.
+
+        Example:
+            >>> form.clean()
+        """
+        cleaned_data = super().clean()
+        lat = cleaned_data.get('lat')
+        lng = cleaned_data.get('lng')
+
+        if lat is None or lng is None:
+            raise forms.ValidationError(
+                'Please click on the map (or use your current location) to pin your location.'
+            )
         return cleaned_data

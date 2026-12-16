@@ -1,0 +1,63 @@
+{# templates/core/ngo_my_claims.html #}
+{# My Claims page for NGOs: shows claimed food, donor contact info, and Mark Collected with pickup code check. #}
+{% extends 'layouts/app.html' %}
+
+{% block title %}My Claims — Surplus Food Connect{% endblock %}
+{% block page_title %}My Claims{% endblock %}
+
+{% block page_content %}
+{% if claims %}
+    <div class="row g-3">
+        {% for claim in claims %}
+            {% with item=claim.listing %}
+            <div class="col-12">
+                <div class="card border-0 shadow-sm p-4 bg-white">
+                    <div class="row align-items-center g-3">
+                        <div class="col-lg-7">
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <h5 class="fw-bold mb-0">{{ item.food_name }}</h5>
+                                {% if item.status == 'collected' %}
+                                    <span class="badge badge-collected">Collected</span>
+                                {% else %}
+                                    <span class="badge badge-claimed">Claimed</span>
+                                {% endif %}
+                            </div>
+                            <p class="small text-muted mb-2">
+                                {{ item.servings }} servings ({{ item.quantity_text }}) &bull;
+                                Claimed on {{ claim.claimed_at|date:"d M Y, h:i A" }}
+                            </p>
+                            <div class="small">
+                                <div><strong>Donor:</strong> {{ item.donor.profile.organization_name }}</div>
+                                <div><strong>Donor Phone:</strong> {{ item.donor.profile.phone }}</div>
+                                <div><strong>Pickup Address:</strong> {{ item.address }}</div>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-5 text-lg-end">
+                            {% if item.status == 'claimed' %}
+                                <form method="post" action="{% url 'ngo_mark_collected' claim.id %}" class="d-flex flex-column flex-sm-row gap-2 justify-content-lg-end">
+                                    {% csrf_token %}
+                                    <input type="text" name="pickup_code" maxlength="6" required class="form-control form-control-sm" style="max-width: 170px;" placeholder="6-digit pickup code">
+                                    <button type="submit" class="btn btn-brand btn-sm px-3">
+                                        <i class="bi bi-check2-all me-1"></i> Mark Collected
+                                    </button>
+                                </form>
+                            {% elif claim.collected_at %}
+                                <div class="text-success small fw-semibold">
+                                    <i class="bi bi-check-circle-fill me-1"></i>
+                                    Collected on {{ claim.collected_at|date:"d M Y, h:i A" }}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endwith %}
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm p-4 bg-white text-center text-muted">
+        You have not claimed any food donations yet. Visit <a href="{% url 'ngo_dashboard' %}" class="text-brand fw-semibold">Available Food</a> to find nearby surplus food.
+    </div>
+{% endif %}
+{% endblock %}

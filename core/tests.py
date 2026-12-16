@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
-from .models import Listing, Profile
+from .models import Claim, Listing, Profile
 from .utils import haversine_distance_km
 
 
@@ -239,3 +239,133 @@ class DonorListingTests(TestCase):
         # Cancelled listing cannot be edited
         edit_resp = self.client.get(reverse('donor_edit_listing', args=[listing.id]), follow=True)
         self.assertRedirects(edit_resp, reverse('donor_listing_detail', args=[listing.id]))
+
+
+class NgoFlowTests(TestCase):
+    """
+    Tests for Phase 4 rules: NGO verification & location gate, Haversine radius filter,
+    atomic claim locking, and Mark Collected pickup code + Meals Saved update.
+    """
+
+    def setUp(self):
+        self.donor = User.objects.create_user(username='d1@example.com', email='d1@example.com', password='pass12345')
+        Profile.objects.create(user=self.donor, role='donor', organization_name='Mess', phone='9999999999', verified=True)
+
+        self.ngo1 = User.objects.create_user(username='n1@example.com', email='n1@example.com', password='pass12345')
+        self.ngo1_profile = Profile.objects.create(
+            user=self.ngo1,
+            role='ngo',
+            organization_name='Seva NGO 1',
+            phone='8888888888',
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            verified=True,
+        )
+
+        self.ngo2 = User.objects.create_user(username='n2@example.com', email='n2@example.com', password='pass12345')
+        Profile.objects.create(
+            user=self.ngo2,
+            role='ngo',
+            organization_name='Seva NGO 2',
+            phone='7777777777',
+            address='Koppal',
+            lat=15.3692,
+            lng=76.0044,
+            verified=True,
+        )
+
+        future = timezone.now() + timedelta(hours=3)
+        # Near listing (~0.5 km away from NGO)
+        self.near_listing = Listing.objects.create(
+            donor=self.donor,
+            food_name='Near Pulao',
+            food_type='Biryani/Pulao',
+            quantity_text='25 plates',
+            servings=25,
+            address='Talakal Gate',
+            lat=15.3730,
+            lng=76.0044,
+            expires_at=future,
+        )
+        # Far listing (~20 km away, outside 5 km default)
+        self.far_listing = Listing.objects.create(
+            donor=self.donor,
+            food_name='Far Meals',
+            food_type='Cooked Meals',
+            quantity_text='40 plates',
+            servings=40,
+            address='Far Town',
+            lat=15.5500,
+            lng=76.0044,
+            expires_at=future,
+        )
+
+    def test_unverified_and_no_location_ngo_see_no_listings(self):
+        """
+        Unverified NGOs or NGOs without a saved lat/lng see no available listings.
+        """
+        self.ngo1_profile.verified = False
+        self.ngo1_profile.save()
+        self.client.login(username='n1@example.com', password='pass12345')
+        resp = self.client.get(reverse('ngo_dashboard'))
+        self.assertEqual(resp.context['nearby_items'], [])
+
+        # Verified but no location
+        self.ngo1_profile.verified = True
+        self.ngo1_profile.lat = None
+        self.ngo1_profile.lng = None
+        self.ngo1_profile.save()
+        resp2 = self.client.get(reverse('ngo_dashboard'))
+        self.assertEqual(resp2.context['nearby_items'], [])
+        self.assertContains(resp2, 'Set Your NGO Location First')
+
+    def test_ngo_sees_only_listings_within_radius_nearest_first(self):
+        """
+        Default 5 km radius includes near_listing and excludes far_listing.
+        """
+        self.client.login(username='n1@example.com', password='pass12345')
+        resp = self.client.get(reverse('ngo_dashboard'))
+        items = resp.context['nearby_items']
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['listing'].id, self.near_listing.id)
+
+    def test_claim_locking_prevents_second_ngo_and_mark_collected_updates_meals(self):
+        """
+        Only one NGO can claim a listing; Mark Collected requires pickup_code and updates Meals Saved.
+        """
+        # NGO 1 claims near_listing
+        self.client.login(username='n1@example.com', password='pass12345')
+        self.client.post(reverse('ngo_claim_listing', args=[self.near_listing.id]))
+        self.near_listing.refresh_from_db()
+        self.assertEqual(self.near_listing.status, 'claimed')
+        self.assertEqual(Claim.objects.count(), 1)
+        self.client.post(reverse('logout'))
+
+        # NGO 2 tries to claim the same listing -> blocked
+        self.client.login(username='n2@example.com', password='pass12345')
+        self.client.post(reverse('ngo_claim_listing', args=[self.near_listing.id]))
+        self.assertEqual(Claim.objects.count(), 1)
+        claim = Claim.objects.get(listing=self.near_listing)
+        self.assertEqual(claim.ngo, self.ngo1)
+        self.client.post(reverse('logout'))
+
+        # NGO 1 tries wrong pickup code -> stays claimed
+        self.client.login(username='n1@example.com', password='pass12345')
+        self.client.post(
+            reverse('ngo_mark_collected', args=[claim.id]),
+            {'pickup_code': '000000'},
+        )
+        self.near_listing.refresh_from_db()
+        self.assertEqual(self.near_listing.status, 'claimed')
+
+        # NGO 1 enters correct pickup code -> collected & Meals Saved = 25
+        self.client.post(
+            reverse('ngo_mark_collected', args=[claim.id]),
+            {'pickup_code': self.near_listing.pickup_code},
+        )
+        self.near_listing.refresh_from_db()
+        self.assertEqual(self.near_listing.status, 'collected')
+
+        home_resp = self.client.get(reverse('home'))
+        self.assertEqual(home_resp.context['meals_saved'], 25)

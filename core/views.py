@@ -10,12 +10,14 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from .decorators import role_required
-from .forms import ListingForm, LoginForm, SignupForm
-from .models import Listing, Notification, Profile
+from .forms import ListingForm, LoginForm, ProfileForm, SignupForm
+from .models import Claim, FOOD_TYPE_CHOICES, Listing, Notification, Profile
+from .utils import haversine_distance_km
 
 
 # ==============================================================================
@@ -390,15 +392,245 @@ def donor_listing_detail(request, listing_id):
     })
 
 
+@login_required
+def profile_view(request):
+    """
+    Lets a logged-in Donor or NGO update their organization name, phone, address,
+    and saved Leaflet map pin (lat, lng).
+
+    Example:
+        GET /profile/ -> shows profile form and map pin picker
+    """
+    if not hasattr(request.user, 'profile'):
+        return redirect('dashboard_redirect')
+
+    profile = request.user.profile
+
+    if request.method == 'POST':
+        form = ProfileForm(request.POST, instance=profile)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Your profile and map location have been saved.')
+            return redirect('profile')
+    else:
+        form = ProfileForm(instance=profile)
+
+    default_lat = profile.lat if profile.lat is not None else settings.DEFAULT_MAP_LAT
+    default_lng = profile.lng if profile.lng is not None else settings.DEFAULT_MAP_LNG
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+
+    return render(request, 'core/profile.html', {
+        'form': form,
+        'profile': profile,
+        'default_lat': default_lat,
+        'default_lng': default_lng,
+        'unread_notifications_count': unread_count,
+    })
+
+
 @role_required('ngo')
 def ngo_dashboard(request):
     """
-    Placeholder NGO Dashboard (shows 'Verification pending' banner until approved).
+    NGO 'Available Food' page.
+    Only verified NGOs with a saved location see nearby available, unexpired listings
+    within 2, 5 (default), or 10 km, sorted nearest first.
 
     Example:
-        GET /ngo/dashboard/ -> renders templates/core/ngo_dashboard.html
+        GET /ngo/dashboard/?radius=5&q=Biryani -> shows matching food within 5 km
     """
+    profile = request.user.profile
     unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+
+    # Check 1: NGO must be verified by admin.
+    # Check 2: NGO must have saved a map location (lat and lng).
+    has_location = profile.lat is not None and profile.lng is not None
+    if not profile.verified or not has_location:
+        return render(request, 'core/ngo_dashboard.html', {
+            'profile': profile,
+            'has_location': has_location,
+            'nearby_items': [],
+            'map_markers': [],
+            'radius_options': settings.RADIUS_OPTIONS_KM,
+            'selected_radius': settings.DEFAULT_RADIUS_KM,
+            'food_type_choices': FOOD_TYPE_CHOICES,
+            'unread_notifications_count': unread_count,
+        })
+
+    # Read radius filter (2, 5, or 10 km) safely; fall back to default 5 km.
+    try:
+        selected_radius = int(request.GET.get('radius', settings.DEFAULT_RADIUS_KM))
+    except (TypeError, ValueError):
+        selected_radius = settings.DEFAULT_RADIUS_KM
+
+    if selected_radius not in settings.RADIUS_OPTIONS_KM:
+        selected_radius = settings.DEFAULT_RADIUS_KM
+
+    search_query = request.GET.get('q', '').strip()
+    food_type_filter = request.GET.get('food_type', '').strip()
+
+    # Fetch only available, unexpired listings.
+    now = timezone.now()
+    listings = Listing.objects.filter(
+        status='available',
+        expires_at__gt=now,
+    ).select_related('donor', 'donor__profile')
+
+    if search_query:
+        listings = listings.filter(
+            Q(food_name__icontains=search_query) | Q(address__icontains=search_query)
+        )
+
+    if food_type_filter:
+        listings = listings.filter(food_type=food_type_filter)
+
+    # Calculate Haversine distance for each listing and keep those within radius.
+    nearby_items = []
+    for item in listings:
+        dist_km = haversine_distance_km(profile.lat, profile.lng, item.lat, item.lng)
+        if dist_km <= selected_radius:
+            nearby_items.append({
+                'listing': item,
+                'distance_km': round(dist_km, 2),
+            })
+
+    # Sort nearest first.
+    nearby_items.sort(key=lambda row: row['distance_km'])
+
+    # Build simple marker list for Leaflet map.
+    map_markers = []
+    for row in nearby_items:
+        item = row['listing']
+        map_markers.append({
+            'id': item.id,
+            'food_name': item.food_name,
+            'servings': item.servings,
+            'distance_km': row['distance_km'],
+            'time_left': item.time_left_label(),
+            'lat': item.lat,
+            'lng': item.lng,
+        })
+
     return render(request, 'core/ngo_dashboard.html', {
+        'profile': profile,
+        'has_location': has_location,
+        'nearby_items': nearby_items,
+        'map_markers': map_markers,
+        'radius_options': settings.RADIUS_OPTIONS_KM,
+        'selected_radius': selected_radius,
+        'search_query': search_query,
+        'food_type_filter': food_type_filter,
+        'food_type_choices': FOOD_TYPE_CHOICES,
         'unread_notifications_count': unread_count,
     })
+
+
+@role_required('ngo')
+def ngo_claim_listing(request, listing_id):
+    """
+    Safely claims an available, unexpired listing for the logged-in verified NGO.
+    Uses transaction.atomic() + select_for_update() so two NGOs clicking Claim
+    at the exact same time cannot both claim the same listing.
+
+    Example:
+        POST /ngo/claim/5/ -> creates Claim and sets listing.status = 'claimed'
+    """
+    if request.method != 'POST':
+        return redirect('ngo_dashboard')
+
+    profile = request.user.profile
+    if not profile.verified or profile.lat is None or profile.lng is None:
+        messages.warning(
+            request,
+            'Only verified NGOs with a saved location can claim food.',
+        )
+        return redirect('ngo_dashboard')
+
+    # WHY transaction.atomic() + select_for_update():
+    # If NGO A and NGO B click "Claim" at the exact same millisecond, the database
+    # locks this Listing row for NGO A until the transaction finishes. NGO B waits,
+    # then sees status == 'claimed' and is safely stopped instead of creating a duplicate claim.
+    with transaction.atomic():
+        listing = get_object_or_404(
+            Listing.objects.select_for_update(),
+            id=listing_id,
+        )
+
+        if listing.status != 'available' or listing.is_expired():
+            messages.warning(
+                request,
+                'Sorry, this listing is no longer available or has already been claimed.',
+            )
+            return redirect('ngo_dashboard')
+
+        if Claim.objects.filter(listing=listing).exists():
+            messages.warning(request, 'This listing was just claimed by another NGO.')
+            return redirect('ngo_dashboard')
+
+        Claim.objects.create(listing=listing, ngo=request.user)
+        listing.status = 'claimed'
+        listing.save()
+
+    messages.success(
+        request,
+        f"You claimed '{listing.food_name}'! Contact the donor and collect before expiry.",
+    )
+    return redirect('ngo_my_claims')
+
+
+@role_required('ngo')
+def ngo_my_claims(request):
+    """
+    Shows all listings claimed by this NGO, with a pickup-code form to Mark Collected.
+
+    Example:
+        GET /ngo/claims/ -> renders templates/core/ngo_my_claims.html
+    """
+    claims = Claim.objects.filter(ngo=request.user).select_related(
+        'listing',
+        'listing__donor',
+        'listing__donor__profile',
+    ).order_by('-claimed_at')
+
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+    return render(request, 'core/ngo_my_claims.html', {
+        'claims': claims,
+        'unread_notifications_count': unread_count,
+    })
+
+
+@role_required('ngo')
+def ngo_mark_collected(request, claim_id):
+    """
+    Marks a claimed listing as 'collected' after checking the 6-digit pickup code.
+
+    Example:
+        POST /ngo/claims/3/collect/ -> verifies pickup_code and sets status = 'collected'
+    """
+    if request.method != 'POST':
+        return redirect('ngo_my_claims')
+
+    claim = get_object_or_404(Claim, id=claim_id, ngo=request.user)
+
+    if claim.listing.status != 'claimed' or claim.collected_at is not None:
+        messages.info(request, 'This claim has already been marked as collected.')
+        return redirect('ngo_my_claims')
+
+    entered_code = request.POST.get('pickup_code', '').strip()
+    if entered_code != claim.listing.pickup_code:
+        messages.error(
+            request,
+            'Incorrect pickup code. Please ask the donor for the 6-digit pickup code.',
+        )
+        return redirect('ngo_my_claims')
+
+    with transaction.atomic():
+        claim.collected_at = timezone.now()
+        claim.save()
+        claim.listing.status = 'collected'
+        claim.listing.save()
+
+    messages.success(
+        request,
+        f"Marked '{claim.listing.food_name}' as collected! Thank you for rescuing {claim.listing.servings} meals.",
+    )
+    return redirect('ngo_my_claims')
