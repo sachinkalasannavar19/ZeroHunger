@@ -8,6 +8,7 @@ import random
 from django.contrib.auth.models import User
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import Avg
 from django.utils import timezone
 
 
@@ -68,6 +69,24 @@ class Profile(models.Model):
     lng = models.FloatField(null=True, blank=True)
     # Donors are verified on signup; NGOs start False until approved in Django admin.
     verified = models.BooleanField(default=False)
+
+    def average_rating(self):
+        """
+        Returns the rounded average score (1 decimal place) of ratings received by
+        this user, or None if they have not been rated yet.
+
+        Example:
+            >>> profile.average_rating()
+            4.5
+        """
+        avg = self.user.ratings_received.aggregate(avg=Avg('score'))['avg']
+        return round(avg, 1) if avg is not None else None
+
+    def rating_count(self):
+        """
+        Returns the total number of ratings received by this user.
+        """
+        return self.user.ratings_received.count()
 
     def __str__(self):
         return f"{self.organization_name} ({self.get_role_display()})"

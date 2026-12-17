@@ -81,6 +81,46 @@
 </div>
 {% endif %}
 
+{% if claim and claim.collected_at and status_now == 'collected' %}
+<div class="card border-0 shadow-sm p-4 bg-white mb-4">
+    <h6 class="fw-bold mb-3"><i class="bi bi-star-fill text-warning me-1"></i>Handoff Ratings</h6>
+    <div class="row g-3">
+        <div class="col-md-6">
+            {% if donor_rating %}
+                <div class="border rounded p-3 bg-light">
+                    <div class="small fw-semibold">Your Punctuality Rating for {{ claim.ngo.profile.organization_name }}</div>
+                    <div class="fs-5 fw-bold text-brand mt-1">{{ donor_rating.score }}/5 ★</div>
+                    {% if donor_rating.comment %}
+                        <div class="small text-muted mt-1">{{ donor_rating.comment }}</div>
+                    {% endif %}
+                </div>
+            {% else %}
+                <form method="post" action="{% url 'rate_claim' claim.id %}" class="border rounded p-3 bg-light">
+                    {% csrf_token %}
+                    <label class="form-label small fw-semibold mb-2">Rate NGO Punctuality (1–5)</label>
+                    <div class="d-flex gap-2 mb-2">
+                        {{ rating_form.score }}
+                        <button type="submit" class="btn btn-brand btn-sm text-nowrap">Submit Rating</button>
+                    </div>
+                    {{ rating_form.comment }}
+                </form>
+            {% endif %}
+        </div>
+        {% if ngo_rating %}
+        <div class="col-md-6">
+            <div class="border rounded p-3 bg-light">
+                <div class="small fw-semibold">NGO Food Quality Rating</div>
+                <div class="fs-5 fw-bold text-brand mt-1">{{ ngo_rating.score }}/5 ★</div>
+                {% if ngo_rating.comment %}
+                    <div class="small text-muted mt-1">{{ ngo_rating.comment }}</div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
 <!-- 3. FOOD DETAILS & MAP -->
 <div class="row g-4">
     <div class="col-lg-7">

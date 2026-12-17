@@ -13,8 +13,8 @@ from django.core.management import call_command
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
-from .admin import DistanceFromCollegeFilter, PendingNGOAdmin, ProfileAdmin
-from .models import Claim, Listing, Notification, PendingNGO, Profile
+from .admin import DistanceFromCollegeFilter, LowRatingFilter, PendingNGOAdmin, ProfileAdmin, RatingAdmin
+from .models import Claim, Listing, Notification, PendingNGO, Profile, Rating
 from .utils import haversine_distance_km
 
 
@@ -781,3 +781,81 @@ class UrgencySortingTests(TestCase):
         items = resp.context['nearby_items']
         self.assertEqual(items[0]['listing'].id, urgent_listing.id)
         self.assertContains(resp, 'Urgent')
+
+
+class RatingFlowTests(TestCase):
+    """
+    Tests for Phase 7D: ratings only after collection, once per user per claim,
+    average rating on profile & admin list, and low-rating admin filter.
+    """
+
+    def test_user_can_rate_only_once_and_only_collected_claim(self):
+        donor = User.objects.create_user(username='d7d@example.com', email='d7d@example.com', password='p')
+        donor_profile = Profile.objects.create(
+            user=donor, role='donor', organization_name='Grand Hotel', phone='999', verified=True,
+        )
+        ngo = User.objects.create_user(username='n7d@example.com', email='n7d@example.com', password='p')
+        ngo_profile = Profile.objects.create(
+            user=ngo, role='ngo', organization_name='Care NGO', phone='888',
+            lat=15.3692, lng=76.0044, verified=True,
+        )
+
+        listing = Listing.objects.create(
+            donor=donor,
+            food_name='Pulao',
+            food_type='Biryani/Pulao',
+            quantity_text='20 plates',
+            servings=20,
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            expires_at=timezone.now() + timedelta(hours=2),
+            status='claimed',
+            pickup_code='4321',
+        )
+        claim = Claim.objects.create(listing=listing, ngo=ngo)
+
+        # Cannot rate before collection (NGO or Donor)
+        self.client.login(username='n7d@example.com', password='p')
+        self.client.post(reverse('rate_claim', args=[claim.id]), {'score': 5, 'comment': 'Too early'})
+        self.assertEqual(Rating.objects.count(), 0)
+
+        self.client.logout()
+        self.client.login(username='d7d@example.com', password='p')
+        self.client.post(reverse('rate_claim', args=[claim.id]), {'score': 4})
+        self.assertEqual(Rating.objects.count(), 0)
+
+        # Mark collected
+        claim.collected_at = timezone.now()
+        claim.save()
+        listing.status = 'collected'
+        listing.save()
+
+        # NGO rates food 5 with comment, cannot rate a second time
+        self.client.logout()
+        self.client.login(username='n7d@example.com', password='p')
+        self.client.post(reverse('rate_claim', args=[claim.id]), {'score': 5, 'comment': 'Fresh and warm'})
+        self.client.post(reverse('rate_claim', args=[claim.id]), {'score': 1, 'comment': 'Duplicate'})
+        self.assertEqual(Rating.objects.filter(claim=claim, rater=ngo).count(), 1)
+        self.assertEqual(donor_profile.average_rating(), 5.0)
+
+        # Donor rates NGO punctuality 2 (low rating), cannot rate a second time
+        self.client.logout()
+        self.client.login(username='d7d@example.com', password='p')
+        self.client.post(reverse('rate_claim', args=[claim.id]), {'score': 2, 'comment': 'Arrived late'})
+        self.client.post(reverse('rate_claim', args=[claim.id]), {'score': 5})
+        self.assertEqual(Rating.objects.filter(claim=claim, rater=donor).count(), 1)
+        self.assertEqual(ngo_profile.average_rating(), 2.0)
+
+        # Average rating appears on profile page and in ProfileAdmin list display
+        profile_resp = self.client.get(reverse('profile'))
+        self.assertContains(profile_resp, '5.0 / 5')
+        profile_admin = ProfileAdmin(Profile, AdminSite())
+        self.assertEqual(profile_admin.average_rating_display(ngo_profile), '2.0 / 5 (1)')
+
+        # Admin low-rating filter returns only scores <= 2
+        rf = RequestFactory()
+        filter_req = rf.get('/admin/core/rating/', {'rating_level': 'low'})
+        low_filter = LowRatingFilter(filter_req, filter_req.GET.copy(), Rating, RatingAdmin(Rating, AdminSite()))
+        low_qs = low_filter.queryset(filter_req, Rating.objects.all())
+        self.assertEqual(list(low_qs.values_list('score', flat=True)), [2])

@@ -13,12 +13,13 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q, Sum
+from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from .decorators import role_required
-from .forms import ListingForm, LoginForm, ProfileForm, SignupForm
-from .models import Claim, FOOD_TYPE_CHOICES, Listing, Notification, Profile, generate_pickup_code
+from .forms import ListingForm, LoginForm, ProfileForm, RatingForm, SignupForm
+from .models import Claim, FOOD_TYPE_CHOICES, Listing, Notification, Profile, Rating, generate_pickup_code
 from .utils import (
     calculate_urgency_score,
     haversine_distance_km,
@@ -394,11 +395,19 @@ def donor_listing_detail(request, listing_id):
     """
     listing = get_object_or_404(Listing, id=listing_id, donor=request.user)
     claim = getattr(listing, 'claim', None)
+    donor_rating = None
+    ngo_rating = None
+    if claim:
+        donor_rating = Rating.objects.filter(claim=claim, rater=request.user).first()
+        ngo_rating = Rating.objects.filter(claim=claim, rater=claim.ngo).first()
     unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
 
     return render(request, 'core/donor_listing_detail.html', {
         'listing': listing,
         'claim': claim,
+        'donor_rating': donor_rating,
+        'ngo_rating': ngo_rating,
+        'rating_form': RatingForm(),
         'can_modify': listing.can_modify(request.user),
         'unread_notifications_count': unread_count,
     })
@@ -625,21 +634,27 @@ def ngo_my_claims(request):
         'listing',
         'listing__donor',
         'listing__donor__profile',
-    ).order_by('-claimed_at')
+    ).prefetch_related('ratings').order_by('-claimed_at')
 
     now = timezone.now()
     claim_rows = []
     for claim in claims:
         deadline = claim.claimed_at + timedelta(minutes=settings.CLAIM_TIMEOUT_MINUTES)
+        ratings_list = list(claim.ratings.all())
+        user_rating = next((r for r in ratings_list if r.rater_id == request.user.id), None)
+        donor_rating = next((r for r in ratings_list if r.rater_id == claim.listing.donor_id), None)
         claim_rows.append({
             'claim': claim,
             'deadline': deadline,
             'is_overdue': claim.collected_at is None and now > deadline,
+            'user_rating': user_rating,
+            'donor_rating': donor_rating,
         })
 
     unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
     return render(request, 'core/ngo_my_claims.html', {
         'claim_rows': claim_rows,
+        'rating_form': RatingForm(),
         'claim_timeout_minutes': settings.CLAIM_TIMEOUT_MINUTES,
         'unread_notifications_count': unread_count,
     })
@@ -689,6 +704,74 @@ def ngo_mark_collected(request, claim_id):
         f"Marked '{claim.listing.food_name}' as collected! Thank you for rescuing {claim.listing.servings} meals.",
     )
     return redirect('ngo_my_claims')
+
+
+@login_required
+def rate_claim(request, claim_id):
+    """
+    Allows the claiming NGO to rate food quality (1-5 + optional comment) or the
+    listing Donor to rate the NGO's punctuality (1-5 + optional comment), only once
+    and only after the claim has been collected.
+    """
+    claim = get_object_or_404(
+        Claim.objects.select_related('listing', 'listing__donor', 'ngo'),
+        id=claim_id,
+    )
+
+    is_ngo = request.user == claim.ngo
+    is_donor = request.user == claim.listing.donor
+    if not (is_ngo or is_donor):
+        return HttpResponseForbidden('You are not allowed to rate this claim.')
+
+    redirect_target = (
+        redirect('ngo_my_claims')
+        if is_ngo
+        else redirect('donor_listing_detail', listing_id=claim.listing.id)
+    )
+
+    if request.method != 'POST':
+        return redirect_target
+
+    if claim.collected_at is None or claim.listing.status != 'collected':
+        messages.warning(
+            request,
+            'You can only rate a claim after the food has been collected.',
+        )
+        return redirect_target
+
+    if Rating.objects.filter(claim=claim, rater=request.user).exists():
+        messages.info(request, 'You have already rated this handoff.')
+        return redirect_target
+
+    ratee = claim.listing.donor if is_ngo else claim.ngo
+    form = RatingForm(request.POST)
+    if form.is_valid():
+        rating = form.save(commit=False)
+        rating.claim = claim
+        rating.rater = request.user
+        rating.ratee = ratee
+        rating.save()
+
+        rater_name = (
+            request.user.profile.organization_name
+            if hasattr(request.user, 'profile')
+            else request.user.username
+        )
+        notify_link = (
+            reverse('donor_listing_detail', args=[claim.listing.id])
+            if is_ngo
+            else reverse('ngo_my_claims')
+        )
+        notify_user(
+            ratee,
+            f"{rater_name} rated '{claim.listing.food_name}': {rating.score}/5.",
+            link=notify_link,
+        )
+        messages.success(request, 'Thank you for submitting your rating!')
+    else:
+        messages.error(request, 'Please select a valid rating between 1 and 5.')
+
+    return redirect_target
 
 
 @login_required

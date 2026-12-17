@@ -5,7 +5,7 @@ Simple Django forms for user signup and login.
 
 from django import forms
 from django.contrib.auth.models import User
-from .models import Listing, Profile
+from .models import Listing, Profile, Rating
 
 
 class SignupForm(forms.Form):
@@ -266,3 +266,27 @@ class ProfileForm(forms.ModelForm):
                 'Please click on the map (or use your current location) to pin your location.'
             )
         return cleaned_data
+
+
+class RatingForm(forms.ModelForm):
+    """
+    Form for NGOs (food quality) and Donors (NGO punctuality) to submit a
+    1-to-5 star rating and optional comment after collection.
+    """
+
+    score = forms.TypedChoiceField(
+        choices=[(i, f"{i} ★") for i in range(5, 0, -1)],
+        coerce=int,
+        widget=forms.Select(attrs={'class': 'form-select form-select-sm'}),
+    )
+
+    class Meta:
+        model = Rating
+        fields = ['score', 'comment']
+        widgets = {
+            'comment': forms.Textarea(attrs={
+                'class': 'form-control form-control-sm',
+                'rows': 2,
+                'placeholder': 'Optional comment...',
+            }),
+        }

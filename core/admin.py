@@ -115,6 +115,7 @@ class ProfileAdmin(admin.ModelAdmin):
         'phone',
         'address',
         'location_pin',
+        'average_rating_display',
         'date_joined',
         'verified',
     )
@@ -139,6 +140,13 @@ class ProfileAdmin(admin.ModelAdmin):
     def date_joined(self, obj):
         return obj.user.date_joined
 
+    @admin.display(description='Avg Rating')
+    def average_rating_display(self, obj):
+        avg = obj.average_rating()
+        if avg is None:
+            return 'No ratings'
+        return f"{avg} / 5 ({obj.rating_count()})"
+
 
 @admin.register(PendingNGO)
 class PendingNGOAdmin(admin.ModelAdmin):
@@ -150,6 +158,7 @@ class PendingNGOAdmin(admin.ModelAdmin):
         'phone',
         'address',
         'location_pin',
+        'average_rating_display',
         'date_joined',
         'verified',
     )
@@ -175,6 +184,13 @@ class PendingNGOAdmin(admin.ModelAdmin):
     @admin.display(description='Joined', ordering='user__date_joined')
     def date_joined(self, obj):
         return obj.user.date_joined
+
+    @admin.display(description='Avg Rating')
+    def average_rating_display(self, obj):
+        avg = obj.average_rating()
+        if avg is None:
+            return 'No ratings'
+        return f"{avg} / 5 ({obj.rating_count()})"
 
 
 # ==============================================================================
@@ -224,10 +240,35 @@ class ClaimAdmin(admin.ModelAdmin):
     search_fields = ('listing__food_name', 'ngo__username')
 
 
+class LowRatingFilter(admin.SimpleListFilter):
+    """
+    Filters Rating rows in Django Admin so admins can quickly inspect low ratings (1-2 stars).
+    """
+    title = 'rating level'
+    parameter_name = 'rating_level'
+
+    def lookups(self, request, model_admin):
+        return [
+            ('low', 'Low ratings (1-2 stars)'),
+            ('mid', 'Average (3 stars)'),
+            ('high', 'High ratings (4-5 stars)'),
+        ]
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        if value == 'low':
+            return queryset.filter(score__lte=2)
+        if value == 'mid':
+            return queryset.filter(score=3)
+        if value == 'high':
+            return queryset.filter(score__gte=4)
+        return queryset
+
+
 @admin.register(Rating)
 class RatingAdmin(admin.ModelAdmin):
-    list_display = ('claim', 'rater', 'ratee', 'score', 'created_at')
-    list_filter = ('score', 'created_at')
+    list_display = ('claim', 'rater', 'ratee', 'score', 'comment', 'created_at')
+    list_filter = (LowRatingFilter, 'score', 'created_at')
     search_fields = ('rater__username', 'ratee__username', 'comment')
 
 

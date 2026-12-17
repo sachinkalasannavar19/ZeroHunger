@@ -30,6 +30,7 @@ urlpatterns = [
     path('ngo/claim/<int:listing_id>/', views.ngo_claim_listing, name='ngo_claim_listing'),
     path('ngo/claims/', views.ngo_my_claims, name='ngo_my_claims'),
     path('ngo/claims/<int:claim_id>/collect/', views.ngo_mark_collected, name='ngo_mark_collected'),
+    path('claims/<int:claim_id>/rate/', views.rate_claim, name='rate_claim'),
     path('notifications/', views.notifications_view, name='notifications'),
     path('profile/', views.profile_view, name='profile'),
 
