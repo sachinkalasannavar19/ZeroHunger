@@ -13,7 +13,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q, Sum
-from django.http import HttpResponseForbidden
+from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -26,6 +26,7 @@ from .utils import (
     notify_nearby_ngos_for_listing,
     notify_user,
     send_safe_email,
+    set_profile_approval_status,
 )
 
 
@@ -79,6 +80,85 @@ def choose_role(request):
     })
 
 
+@login_required
+def manage_ngos(request):
+    """
+    In-site Admin NGO verification page (/manage/ngos/).
+    Only staff or superuser accounts can view or POST approve/reject actions.
+    """
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, 'Access denied. Only staff/admin accounts can verify NGOs.')
+        return redirect('dashboard_redirect')
+
+    tab = request.GET.get('tab', 'pending').strip().lower()
+    if tab not in ('pending', 'approved', 'rejected'):
+        tab = 'pending'
+
+    if request.method == 'POST':
+        profile_id = request.POST.get('profile_id')
+        action = request.POST.get('action', '').strip().lower()
+        next_tab = request.POST.get('tab', tab).strip().lower()
+        if next_tab not in ('pending', 'approved', 'rejected'):
+            next_tab = 'pending'
+
+        ngo_profile = get_object_or_404(Profile, id=profile_id, role='ngo')
+
+        if action == 'approve':
+            set_profile_approval_status(ngo_profile, 'approved')
+            notify_user(
+                ngo_profile.user,
+                'Your NGO account has been approved! You can now browse and claim nearby food.',
+                link=reverse('ngo_dashboard'),
+            )
+            send_safe_email(
+                subject='NGO Account Approved — Surplus Food Connect',
+                message=(
+                    f"Hello {ngo_profile.organization_name},\n\n"
+                    f"Good news! Your NGO account has been approved by our admin team.\n"
+                    f"You can now log in, pin your location, and claim nearby surplus food donations.\n"
+                ),
+                recipient_list=[ngo_profile.user.email],
+            )
+            messages.success(request, f"{ngo_profile.organization_name} has been approved.")
+        elif action == 'reject':
+            set_profile_approval_status(ngo_profile, 'rejected')
+            notify_user(
+                ngo_profile.user,
+                'Your NGO verification request was rejected. Your account remains active; please contact admin for details.',
+                link=reverse('profile'),
+            )
+            send_safe_email(
+                subject='NGO Verification Update — Surplus Food Connect',
+                message=(
+                    f"Hello {ngo_profile.organization_name},\n\n"
+                    f"Your NGO verification request was not approved at this time.\n"
+                    f"Your account has been kept active; please update your profile details or contact support.\n"
+                ),
+                recipient_list=[ngo_profile.user.email],
+            )
+            messages.info(request, f"{ngo_profile.organization_name} has been marked as rejected.")
+
+        return redirect(f"{reverse('manage_ngos')}?tab={next_tab}")
+
+    ngo_qs = Profile.objects.filter(role='ngo').select_related('user').order_by('-user__date_joined')
+    pending_count = ngo_qs.filter(approval_status='pending').count()
+    approved_count = ngo_qs.filter(approval_status='approved').count()
+    rejected_count = ngo_qs.filter(approval_status='rejected').count()
+    ngos = ngo_qs.filter(approval_status=tab)
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+
+    return render(request, 'core/manage_ngos.html', {
+        'tab': tab,
+        'ngos': ngos,
+        'pending_count': pending_count,
+        'approved_count': approved_count,
+        'rejected_count': rejected_count,
+        'default_lat': settings.DEFAULT_MAP_LAT,
+        'default_lng': settings.DEFAULT_MAP_LNG,
+        'unread_notifications_count': unread_count,
+    })
+
+
 def signup_view(request):
     """
     Registers a new Donor (verified immediately) or NGO (unverified until admin approves).
@@ -111,6 +191,7 @@ def signup_view(request):
 
             # Business rule: donors are verified on signup; NGOs start unverified.
             is_verified = True if role == 'donor' else False
+            initial_status = 'approved' if role == 'donor' else 'pending'
 
             Profile.objects.create(
                 user=user,
@@ -119,6 +200,7 @@ def signup_view(request):
                 phone=form.cleaned_data['phone'].strip(),
                 address=form.cleaned_data.get('address', '').strip(),
                 verified=is_verified,
+                approval_status=initial_status,
             )
 
             # Log the new user in right away and redirect to their dashboard.
@@ -139,6 +221,85 @@ def signup_view(request):
         'role': role,
         'contact_email': settings.CONTACT_EMAIL,
         'contact_phone': settings.CONTACT_PHONE,
+    })
+
+
+@login_required
+def manage_ngos(request):
+    """
+    In-site Admin NGO verification page (/manage/ngos/).
+    Only staff or superuser accounts can view or POST approve/reject actions.
+    """
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, 'Access denied. Only staff/admin accounts can verify NGOs.')
+        return redirect('dashboard_redirect')
+
+    tab = request.GET.get('tab', 'pending').strip().lower()
+    if tab not in ('pending', 'approved', 'rejected'):
+        tab = 'pending'
+
+    if request.method == 'POST':
+        profile_id = request.POST.get('profile_id')
+        action = request.POST.get('action', '').strip().lower()
+        next_tab = request.POST.get('tab', tab).strip().lower()
+        if next_tab not in ('pending', 'approved', 'rejected'):
+            next_tab = 'pending'
+
+        ngo_profile = get_object_or_404(Profile, id=profile_id, role='ngo')
+
+        if action == 'approve':
+            set_profile_approval_status(ngo_profile, 'approved')
+            notify_user(
+                ngo_profile.user,
+                'Your NGO account has been approved! You can now browse and claim nearby food.',
+                link=reverse('ngo_dashboard'),
+            )
+            send_safe_email(
+                subject='NGO Account Approved — Surplus Food Connect',
+                message=(
+                    f"Hello {ngo_profile.organization_name},\n\n"
+                    f"Good news! Your NGO account has been approved by our admin team.\n"
+                    f"You can now log in, pin your location, and claim nearby surplus food donations.\n"
+                ),
+                recipient_list=[ngo_profile.user.email],
+            )
+            messages.success(request, f"{ngo_profile.organization_name} has been approved.")
+        elif action == 'reject':
+            set_profile_approval_status(ngo_profile, 'rejected')
+            notify_user(
+                ngo_profile.user,
+                'Your NGO verification request was rejected. Your account remains active; please contact admin for details.',
+                link=reverse('profile'),
+            )
+            send_safe_email(
+                subject='NGO Verification Update — Surplus Food Connect',
+                message=(
+                    f"Hello {ngo_profile.organization_name},\n\n"
+                    f"Your NGO verification request was not approved at this time.\n"
+                    f"Your account has been kept active; please update your profile details or contact support.\n"
+                ),
+                recipient_list=[ngo_profile.user.email],
+            )
+            messages.info(request, f"{ngo_profile.organization_name} has been marked as rejected.")
+
+        return redirect(f"{reverse('manage_ngos')}?tab={next_tab}")
+
+    ngo_qs = Profile.objects.filter(role='ngo').select_related('user').order_by('-user__date_joined')
+    pending_count = ngo_qs.filter(approval_status='pending').count()
+    approved_count = ngo_qs.filter(approval_status='approved').count()
+    rejected_count = ngo_qs.filter(approval_status='rejected').count()
+    ngos = ngo_qs.filter(approval_status=tab)
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+
+    return render(request, 'core/manage_ngos.html', {
+        'tab': tab,
+        'ngos': ngos,
+        'pending_count': pending_count,
+        'approved_count': approved_count,
+        'rejected_count': rejected_count,
+        'default_lat': settings.DEFAULT_MAP_LAT,
+        'default_lng': settings.DEFAULT_MAP_LNG,
+        'unread_notifications_count': unread_count,
     })
 
 
@@ -179,9 +340,126 @@ def login_view(request):
 
     return render(request, 'core/login.html', {
         'form': form,
+        'demo_quick_login_enabled': settings.DEMO_QUICK_LOGIN and settings.DEBUG,
         'contact_email': settings.CONTACT_EMAIL,
         'contact_phone': settings.CONTACT_PHONE,
     })
+
+
+@login_required
+def manage_ngos(request):
+    """
+    In-site Admin NGO verification page (/manage/ngos/).
+    Only staff or superuser accounts can view or POST approve/reject actions.
+    """
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, 'Access denied. Only staff/admin accounts can verify NGOs.')
+        return redirect('dashboard_redirect')
+
+    tab = request.GET.get('tab', 'pending').strip().lower()
+    if tab not in ('pending', 'approved', 'rejected'):
+        tab = 'pending'
+
+    if request.method == 'POST':
+        profile_id = request.POST.get('profile_id')
+        action = request.POST.get('action', '').strip().lower()
+        next_tab = request.POST.get('tab', tab).strip().lower()
+        if next_tab not in ('pending', 'approved', 'rejected'):
+            next_tab = 'pending'
+
+        ngo_profile = get_object_or_404(Profile, id=profile_id, role='ngo')
+
+        if action == 'approve':
+            set_profile_approval_status(ngo_profile, 'approved')
+            notify_user(
+                ngo_profile.user,
+                'Your NGO account has been approved! You can now browse and claim nearby food.',
+                link=reverse('ngo_dashboard'),
+            )
+            send_safe_email(
+                subject='NGO Account Approved — Surplus Food Connect',
+                message=(
+                    f"Hello {ngo_profile.organization_name},\n\n"
+                    f"Good news! Your NGO account has been approved by our admin team.\n"
+                    f"You can now log in, pin your location, and claim nearby surplus food donations.\n"
+                ),
+                recipient_list=[ngo_profile.user.email],
+            )
+            messages.success(request, f"{ngo_profile.organization_name} has been approved.")
+        elif action == 'reject':
+            set_profile_approval_status(ngo_profile, 'rejected')
+            notify_user(
+                ngo_profile.user,
+                'Your NGO verification request was rejected. Your account remains active; please contact admin for details.',
+                link=reverse('profile'),
+            )
+            send_safe_email(
+                subject='NGO Verification Update — Surplus Food Connect',
+                message=(
+                    f"Hello {ngo_profile.organization_name},\n\n"
+                    f"Your NGO verification request was not approved at this time.\n"
+                    f"Your account has been kept active; please update your profile details or contact support.\n"
+                ),
+                recipient_list=[ngo_profile.user.email],
+            )
+            messages.info(request, f"{ngo_profile.organization_name} has been marked as rejected.")
+
+        return redirect(f"{reverse('manage_ngos')}?tab={next_tab}")
+
+    ngo_qs = Profile.objects.filter(role='ngo').select_related('user').order_by('-user__date_joined')
+    pending_count = ngo_qs.filter(approval_status='pending').count()
+    approved_count = ngo_qs.filter(approval_status='approved').count()
+    rejected_count = ngo_qs.filter(approval_status='rejected').count()
+    ngos = ngo_qs.filter(approval_status=tab)
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+
+    return render(request, 'core/manage_ngos.html', {
+        'tab': tab,
+        'ngos': ngos,
+        'pending_count': pending_count,
+        'approved_count': approved_count,
+        'rejected_count': rejected_count,
+        'default_lat': settings.DEFAULT_MAP_LAT,
+        'default_lng': settings.DEFAULT_MAP_LNG,
+        'unread_notifications_count': unread_count,
+    })
+
+
+def demo_quick_login(request):
+    """
+    Logs in demo_donor_1 or demo_ngo_1 without a typed password for local demos.
+    Returns 404 unless BOTH DEMO_QUICK_LOGIN and DEBUG are True.
+
+    Example:
+        POST /demo-login/ with role=donor -> logs in demo_donor_1 and redirects
+    """
+    if not (settings.DEMO_QUICK_LOGIN and settings.DEBUG):
+        raise Http404()
+
+    if request.method != 'POST':
+        return redirect('login')
+
+    role = request.POST.get('role', '').strip().lower()
+    demo_usernames = {
+        'donor': 'demo_donor_1',
+        'ngo': 'demo_ngo_1',
+    }
+    username = demo_usernames.get(role)
+
+    # Extra safety guard: never allow quick-login for any non-demo account.
+    if not username or not username.startswith('demo_'):
+        raise Http404()
+
+    user = User.objects.filter(username=username).first()
+    if user is None:
+        messages.warning(
+            request,
+            "Demo accounts do not exist yet. Run 'python manage.py seed_demo' first.",
+        )
+        return redirect('login')
+
+    login(request, user)
+    return redirect('donor_dashboard' if role == 'donor' else 'ngo_dashboard')
 
 
 # ==============================================================================
@@ -409,6 +687,8 @@ def donor_listing_detail(request, listing_id):
         'ngo_rating': ngo_rating,
         'rating_form': RatingForm(),
         'can_modify': listing.can_modify(request.user),
+        'default_lat': settings.DEFAULT_MAP_LAT,
+        'default_lng': settings.DEFAULT_MAP_LNG,
         'unread_notifications_count': unread_count,
     })
 
@@ -863,4 +1143,83 @@ def impact_view(request):
         'unread_notifications_count': unread_count,
         'contact_email': settings.CONTACT_EMAIL,
         'contact_phone': settings.CONTACT_PHONE,
+    })
+
+
+@login_required
+def manage_ngos(request):
+    """
+    In-site Admin NGO verification page (/manage/ngos/).
+    Only staff or superuser accounts can view or POST approve/reject actions.
+    """
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, 'Access denied. Only staff/admin accounts can verify NGOs.')
+        return redirect('dashboard_redirect')
+
+    tab = request.GET.get('tab', 'pending').strip().lower()
+    if tab not in ('pending', 'approved', 'rejected'):
+        tab = 'pending'
+
+    if request.method == 'POST':
+        profile_id = request.POST.get('profile_id')
+        action = request.POST.get('action', '').strip().lower()
+        next_tab = request.POST.get('tab', tab).strip().lower()
+        if next_tab not in ('pending', 'approved', 'rejected'):
+            next_tab = 'pending'
+
+        ngo_profile = get_object_or_404(Profile, id=profile_id, role='ngo')
+
+        if action == 'approve':
+            set_profile_approval_status(ngo_profile, 'approved')
+            notify_user(
+                ngo_profile.user,
+                'Your NGO account has been approved! You can now browse and claim nearby food.',
+                link=reverse('ngo_dashboard'),
+            )
+            send_safe_email(
+                subject='NGO Account Approved — Surplus Food Connect',
+                message=(
+                    f"Hello {ngo_profile.organization_name},\n\n"
+                    f"Good news! Your NGO account has been approved by our admin team.\n"
+                    f"You can now log in, pin your location, and claim nearby surplus food donations.\n"
+                ),
+                recipient_list=[ngo_profile.user.email],
+            )
+            messages.success(request, f"{ngo_profile.organization_name} has been approved.")
+        elif action == 'reject':
+            set_profile_approval_status(ngo_profile, 'rejected')
+            notify_user(
+                ngo_profile.user,
+                'Your NGO verification request was rejected. Your account remains active; please contact admin for details.',
+                link=reverse('profile'),
+            )
+            send_safe_email(
+                subject='NGO Verification Update — Surplus Food Connect',
+                message=(
+                    f"Hello {ngo_profile.organization_name},\n\n"
+                    f"Your NGO verification request was not approved at this time.\n"
+                    f"Your account has been kept active; please update your profile details or contact support.\n"
+                ),
+                recipient_list=[ngo_profile.user.email],
+            )
+            messages.info(request, f"{ngo_profile.organization_name} has been marked as rejected.")
+
+        return redirect(f"{reverse('manage_ngos')}?tab={next_tab}")
+
+    ngo_qs = Profile.objects.filter(role='ngo').select_related('user').order_by('-user__date_joined')
+    pending_count = ngo_qs.filter(approval_status='pending').count()
+    approved_count = ngo_qs.filter(approval_status='approved').count()
+    rejected_count = ngo_qs.filter(approval_status='rejected').count()
+    ngos = ngo_qs.filter(approval_status=tab)
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+
+    return render(request, 'core/manage_ngos.html', {
+        'tab': tab,
+        'ngos': ngos,
+        'pending_count': pending_count,
+        'approved_count': approved_count,
+        'rejected_count': rejected_count,
+        'default_lat': settings.DEFAULT_MAP_LAT,
+        'default_lng': settings.DEFAULT_MAP_LNG,
+        'unread_notifications_count': unread_count,
     })

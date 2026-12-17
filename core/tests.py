@@ -931,3 +931,114 @@ class Phase8DemoPolishTests(TestCase):
         self.assertEqual(self.client.get(reverse('donor_listing_detail', args=[listing.id])).status_code, 404)
         self.assertEqual(self.client.get(reverse('donor_edit_listing', args=[listing.id])).status_code, 404)
         self.assertEqual(self.client.post(reverse('donor_cancel_listing', args=[listing.id])).status_code, 404)
+
+    @override_settings(DEMO_QUICK_LOGIN=False, DEBUG=True)
+    def test_demo_quick_login_returns_404_when_off(self):
+        response = self.client.post(reverse('demo_quick_login'), {'role': 'donor'})
+        self.assertEqual(response.status_code, 404)
+        login_html = self.client.get(reverse('login')).content.decode()
+        self.assertNotIn('Demo Donor', login_html)
+
+    @override_settings(DEMO_QUICK_LOGIN=True, DEBUG=False)
+    def test_demo_quick_login_returns_404_when_debug_false(self):
+        response = self.client.post(reverse('demo_quick_login'), {'role': 'ngo'})
+        self.assertEqual(response.status_code, 404)
+
+    @override_settings(DEMO_QUICK_LOGIN=True, DEBUG=True)
+    def test_demo_quick_login_works_when_enabled_and_handles_missing_seed(self):
+        login_html = self.client.get(reverse('login')).content.decode()
+        self.assertIn('Demo mode', login_html)
+        self.assertIn('Demo Donor', login_html)
+        self.assertIn('Demo NGO', login_html)
+
+        missing_resp = self.client.post(reverse('demo_quick_login'), {'role': 'donor'}, follow=True)
+        self.assertContains(missing_resp, 'python manage.py seed_demo')
+
+        demo_donor = User.objects.create_user(username='demo_donor_1', password='x')
+        Profile.objects.create(user=demo_donor, role='donor', organization_name='Demo Donor', phone='1', verified=True)
+        ok_resp = self.client.post(reverse('demo_quick_login'), {'role': 'donor'})
+        self.assertRedirects(ok_resp, reverse('donor_dashboard'))
+        self.assertEqual(int(self.client.session['_auth_user_id']), demo_donor.id)
+
+    def test_manage_ngos_blocks_non_staff_and_approves_or_rejects(self):
+        donor = User.objects.create_user(username='d_staff_chk@example.com', password='p')
+        Profile.objects.create(
+            user=donor, role='donor', organization_name='D', phone='1', verified=True, approval_status='approved'
+        )
+        ngo = User.objects.create_user(username='n_staff_chk@example.com', email='n_staff_chk@example.com', password='p')
+        ngo_profile = Profile.objects.create(
+            user=ngo, role='ngo', organization_name='Pending Care NGO', phone='2', verified=False, approval_status='pending'
+        )
+        staff = User.objects.create_user(username='staff@example.com', password='p', is_staff=True)
+        Profile.objects.create(
+            user=staff, role='donor', organization_name='Admin', phone='3', verified=True, approval_status='approved'
+        )
+
+        # Anonymous -> login
+        self.assertRedirects(self.client.get(reverse('manage_ngos')), f"{reverse('login')}?next={reverse('manage_ngos')}")
+
+        # Non-staff GET and POST blocked
+        self.client.login(username='d_staff_chk@example.com', password='p')
+        get_resp = self.client.get(reverse('manage_ngos'), follow=True)
+        self.assertContains(get_resp, 'Only staff/admin accounts can verify NGOs')
+        self.assertNotIn('/manage/ngos/', get_resp.content.decode())
+
+        self.client.post(reverse('manage_ngos'), {'profile_id': ngo_profile.id, 'action': 'approve'})
+        ngo_profile.refresh_from_db()
+        self.assertFalse(ngo_profile.verified)
+        self.assertEqual(ngo_profile.approval_status, 'pending')
+
+        # Staff can open, see badge, approve, and reject
+        self.client.login(username='staff@example.com', password='p')
+        page = self.client.get(reverse('manage_ngos'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'Pending Care NGO')
+
+        self.client.post(reverse('manage_ngos'), {'profile_id': ngo_profile.id, 'action': 'approve', 'tab': 'pending'})
+        ngo_profile.refresh_from_db()
+        self.assertTrue(ngo_profile.verified)
+        self.assertEqual(ngo_profile.approval_status, 'approved')
+        self.assertTrue(Notification.objects.filter(user=ngo, message__icontains='approved').exists())
+
+        self.client.post(reverse('manage_ngos'), {'profile_id': ngo_profile.id, 'action': 'reject', 'tab': 'approved'})
+        ngo_profile.refresh_from_db()
+        self.assertFalse(ngo_profile.verified)
+        self.assertEqual(ngo_profile.approval_status, 'rejected')
+        self.assertTrue(User.objects.filter(id=ngo.id).exists())
+        self.assertTrue(Notification.objects.filter(user=ngo, message__icontains='rejected').exists())
+
+    def test_listing_photo_validation_jpg_png_under_2mb(self):
+        from io import BytesIO
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .forms import ListingForm
+
+        base_data = {
+            'food_name': 'Sambar Rice',
+            'food_type': 'Cooked Meals',
+            'quantity_text': '20 plates',
+            'servings': 20,
+            'expires_at': timezone.localtime(timezone.now() + timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M'),
+            'address': 'GEC Talakal',
+            'lat': 15.3692,
+            'lng': 76.0044,
+        }
+
+        # Invalid extension
+        bad_file = SimpleUploadedFile('notes.txt', b'not an image', content_type='text/plain')
+        bad_form = ListingForm(data=base_data, files={'photo': bad_file})
+        self.assertFalse(bad_form.is_valid())
+        self.assertIn('photo', bad_form.errors)
+
+        # Oversized (> 2 MB)
+        big_file = SimpleUploadedFile('huge.png', b'x' * (2 * 1024 * 1024 + 10), content_type='image/png')
+        big_form = ListingForm(data=base_data, files={'photo': big_file})
+        self.assertFalse(big_form.is_valid())
+        self.assertIn('photo', big_form.errors)
+
+        # Valid small PNG
+        buf = BytesIO()
+        Image.new('RGB', (10, 10), color='green').save(buf, format='PNG')
+        good_file = SimpleUploadedFile('meal.png', buf.getvalue(), content_type='image/png')
+        good_form = ListingForm(data=base_data, files={'photo': good_file})
+        self.assertTrue(good_form.is_valid(), good_form.errors)

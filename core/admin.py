@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import reverse
 from .models import Claim, Listing, Notification, PendingNGO, Profile, Rating
-from .utils import haversine_distance_km, notify_user
+from .utils import haversine_distance_km, notify_user, set_profile_approval_status
 
 
 # ==============================================================================
@@ -64,14 +64,12 @@ class DistanceFromCollegeFilter(admin.SimpleListFilter):
 @admin.action(description='Approve / Verify selected NGOs')
 def verify_ngos(modeladmin, request, queryset):
     """
-    Marks selected NGO profiles as verified=True and notifies each NGO.
-
-    Example:
-        Select unverified NGO rows in Django Admin -> Choose 'Approve / Verify selected NGOs'.
+    Marks selected NGO profiles as verified=True and approval_status='approved',
+    and notifies each NGO.
     """
     ngo_profiles = list(queryset.filter(role='ngo').select_related('user'))
-    updated_count = queryset.filter(role='ngo').update(verified=True)
     for profile in ngo_profiles:
+        set_profile_approval_status(profile, 'approved')
         notify_user(
             profile.user,
             'Your NGO account has been verified! You can now browse and claim nearby food.',
@@ -79,30 +77,27 @@ def verify_ngos(modeladmin, request, queryset):
         )
     modeladmin.message_user(
         request,
-        f"{updated_count} NGO profile(s) verified successfully.",
+        f"{len(ngo_profiles)} NGO profile(s) verified successfully.",
     )
 
 
 @admin.action(description='Reject selected NGOs (set verified=False only)')
 def reject_ngos(modeladmin, request, queryset):
     """
-    Marks selected NGO profiles as verified=False without deleting their User account,
+    Marks selected NGO profiles as rejected (verified=False) without deleting their User account,
     and notifies each NGO.
-
-    Example:
-        Select NGO rows in Django Admin -> Choose 'Reject selected NGOs'.
     """
     ngo_profiles = list(queryset.filter(role='ngo').select_related('user'))
-    updated_count = queryset.filter(role='ngo').update(verified=False)
     for profile in ngo_profiles:
+        set_profile_approval_status(profile, 'rejected')
         notify_user(
             profile.user,
-            'Your NGO verification status was set to unverified. Please contact admin for details.',
+            'Your NGO verification status was set to rejected. Please contact admin for details.',
             link=reverse('ngo_dashboard'),
         )
     modeladmin.message_user(
         request,
-        f"{updated_count} NGO profile(s) set to unverified (accounts kept).",
+        f"{len(ngo_profiles)} NGO profile(s) set to rejected (accounts kept).",
     )
 
 
@@ -117,9 +112,10 @@ class ProfileAdmin(admin.ModelAdmin):
         'location_pin',
         'average_rating_display',
         'date_joined',
+        'approval_status',
         'verified',
     )
-    list_filter = ('role', 'verified', DistanceFromCollegeFilter)
+    list_filter = ('role', 'approval_status', 'verified', DistanceFromCollegeFilter)
     search_fields = (
         'organization_name',
         'user__first_name',

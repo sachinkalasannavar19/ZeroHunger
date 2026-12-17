@@ -1,6 +1,7 @@
 {# templates/core/profile.html #}
 {# Profile page for NGOs and Donors to update organization info, phone, address, and Leaflet map pin. #}
 {% extends 'layouts/app.html' %}
+{% load static %}
 
 {% block title %}My Profile — Surplus Food Connect{% endblock %}
 {% block page_title %}My Profile{% endblock %}
@@ -79,7 +80,16 @@
                     </button>
                 </div>
 
-                <div id="profile-map" style="height: 300px; border-radius: 10px; border: 1px solid #d0d7d0;"></div>
+                <div id="profile-map"
+                     data-sfc-map="picker"
+                     data-default-lat="{{ default_lat|default_if_none:'' }}"
+                     data-default-lng="{{ default_lng|default_if_none:'' }}"
+                     data-lat-input="id_lat"
+                     data-lng-input="id_lng"
+                     data-status-el="pin-status"
+                     data-warning-el="gps-warning"
+                     data-gps-btn="use-gps-btn"
+                     style="height: 300px; border-radius: 10px; border: 1px solid #d0d7d0;"></div>
                 <div id="pin-status" class="small text-muted mt-2">
                     Click anywhere on the map to save your location pin.
                 </div>
@@ -95,76 +105,5 @@
 
 {% block extra_js %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-    const defaultLat = {{ default_lat }};
-    const defaultLng = {{ default_lng }};
-
-    const latInput = document.getElementById('id_lat');
-    const lngInput = document.getElementById('id_lng');
-    const pinStatus = document.getElementById('pin-status');
-    const gpsWarning = document.getElementById('gps-warning');
-
-    const map = L.map('profile-map').setView([defaultLat, defaultLng], 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
-
-    let marker = null;
-
-    function setPin(lat, lng) {
-        if (marker) {
-            marker.setLatLng([lat, lng]);
-        } else {
-            marker = L.marker([lat, lng]).addTo(map);
-        }
-        latInput.value = lat.toFixed(6);
-        lngInput.value = lng.toFixed(6);
-        pinStatus.textContent = `Pinned at: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-    }
-
-    if (latInput.value && lngInput.value) {
-        const savedLat = parseFloat(latInput.value);
-        const savedLng = parseFloat(lngInput.value);
-        if (!isNaN(savedLat) && !isNaN(savedLng)) {
-            setPin(savedLat, savedLng);
-            map.setView([savedLat, savedLng], 15);
-        }
-    }
-
-    map.on('click', function (event) {
-        setPin(event.latlng.lat, event.latlng.lng);
-        gpsWarning.classList.add('d-none');
-    });
-
-    document.getElementById('use-gps-btn').addEventListener('click', function () {
-        if (!navigator.geolocation) {
-            gpsWarning.textContent = 'Your browser does not support GPS location. Please click the map.';
-            gpsWarning.classList.remove('d-none');
-            return;
-        }
-        pinStatus.textContent = 'Detecting your current location...';
-        gpsWarning.classList.add('d-none');
-
-        navigator.geolocation.getCurrentPosition(
-            function (position) {
-                const lat = position.coords.latitude;
-                const lng = position.coords.longitude;
-                const accuracyMeters = Math.round(position.coords.accuracy);
-
-                setPin(lat, lng);
-                map.setView([lat, lng], 16);
-                pinStatus.textContent = `Pinned at: ${lat.toFixed(5)}, ${lng.toFixed(5)} (GPS accuracy: ±${accuracyMeters} m)`;
-
-                if (accuracyMeters > 200) {
-                    gpsWarning.textContent = `Location accuracy is low (±${accuracyMeters} m). Please click the map to adjust your exact pin.`;
-                    gpsWarning.classList.remove('d-none');
-                }
-            },
-            function () {
-                pinStatus.textContent = 'Could not read GPS location. Please click the map to drop a pin.';
-            },
-            { enableHighAccuracy: true, timeout: 10000 }
-        );
-    });
-</script>
+<script src="{% static 'js/maps.js' %}"></script>
 {% endblock %}

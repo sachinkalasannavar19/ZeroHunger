@@ -46,6 +46,33 @@
                     <button type="submit" class="btn btn-brand w-100 py-2 fw-semibold">Login</button>
                 </form>
 
+                {% if demo_quick_login_enabled %}
+                    <div class="alert alert-warning py-2 px-3 small mt-4 mb-2" role="alert">
+                        <i class="bi bi-lightning-charge-fill me-1"></i>
+                        <strong>Demo mode:</strong> One-click login for local testing only.
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <form method="post" action="{% url 'demo_quick_login' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="role" value="donor">
+                                <button type="submit" class="btn btn-outline-brand w-100 btn-sm fw-semibold">
+                                    Demo Donor
+                                </button>
+                            </form>
+                        </div>
+                        <div class="col-6">
+                            <form method="post" action="{% url 'demo_quick_login' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="role" value="ngo">
+                                <button type="submit" class="btn btn-outline-brand w-100 btn-sm fw-semibold">
+                                    Demo NGO
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                {% endif %}
+
                 <p class="text-center mt-4 mb-0 small text-muted">
                     Don't have an account? <a href="{% url 'choose_role' %}" class="text-brand fw-semibold">Sign Up</a>
                 </p>

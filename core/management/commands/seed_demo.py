@@ -72,6 +72,7 @@ class Command(BaseCommand):
                         'lat': round(base_lat + d_lat, 6),
                         'lng': round(base_lng + d_lng, 6),
                         'verified': True,
+                        'approval_status': 'approved',
                     },
                 )
                 donors.append(user)
@@ -110,6 +111,7 @@ class Command(BaseCommand):
                         'lat': round(base_lat + d_lat, 6),
                         'lng': round(base_lng + d_lng, 6),
                         'verified': True,
+                        'approval_status': 'approved',
                     },
                 )
                 ngos.append(user)

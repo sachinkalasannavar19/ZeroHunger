@@ -1,6 +1,7 @@
 {# templates/core/donor_listing_form.html #}
 {# Add or Edit Food Donation form with Leaflet map pin picker and GPS accuracy check. #}
 {% extends 'layouts/app.html' %}
+{% load static %}
 
 {% block title %}{% if is_edit %}Edit Food Donation{% else %}Add Food Donation{% endif %} — Surplus Food Connect{% endblock %}
 {% block page_title %}{% if is_edit %}Edit Food Donation{% else %}Add Food Donation{% endif %}{% endblock %}
@@ -76,7 +77,15 @@
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Food Photo (Optional)</label>
                     {{ form.photo }}
+                    <div class="form-text">JPG or PNG, under 2 MB. If left blank, a default image for the food type is shown.</div>
                     {% for err in form.photo.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                    <div id="photo-preview-wrap" class="mt-2 {% if not form.instance.photo %}d-none{% endif %}">
+                        <img id="photo-preview-img"
+                             src="{% if form.instance.photo %}{{ form.instance.photo.url }}{% endif %}"
+                             alt="Food photo preview"
+                             class="rounded border"
+                             style="max-height: 120px; object-fit: cover;">
+                    </div>
                 </div>
             </div>
 
@@ -90,7 +99,16 @@
                 </div>
 
                 <!-- Map Container -->
-                <div id="pickup-map" style="height: 320px; border-radius: 10px; border: 1px solid #d0d7d0;"></div>
+                <div id="pickup-map"
+                     data-sfc-map="picker"
+                     data-default-lat="{{ default_lat|default_if_none:'' }}"
+                     data-default-lng="{{ default_lng|default_if_none:'' }}"
+                     data-lat-input="id_lat"
+                     data-lng-input="id_lng"
+                     data-status-el="pin-status"
+                     data-warning-el="gps-warning"
+                     data-gps-btn="use-gps-btn"
+                     style="height: 320px; border-radius: 10px; border: 1px solid #d0d7d0;"></div>
 
                 <div id="pin-status" class="small text-muted mt-2">
                     Click anywhere on the map to drop a pickup pin.
@@ -112,87 +130,22 @@
 {% endblock %}
 
 {% block extra_js %}
-<!-- Leaflet JS from CDN -->
+<!-- Leaflet JS from CDN, followed by our shared map helper -->
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{% static 'js/maps.js' %}"></script>
 <script>
-    // Default map centre (GEC Talakal, Koppal or existing listing coordinates)
-    const defaultLat = {{ default_lat }};
-    const defaultLng = {{ default_lng }};
-
-    const latInput = document.getElementById('id_lat');
-    const lngInput = document.getElementById('id_lng');
-    const pinStatus = document.getElementById('pin-status');
-    const gpsWarning = document.getElementById('gps-warning');
-
-    // Initialize Leaflet map with OpenStreetMap tiles
-    const map = L.map('pickup-map').setView([defaultLat, defaultLng], 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
-
-    let marker = null;
-
-    // Helper function to place or move the pickup pin and update hidden form fields
-    function setPickupPin(lat, lng) {
-        if (marker) {
-            marker.setLatLng([lat, lng]);
-        } else {
-            marker = L.marker([lat, lng]).addTo(map);
-        }
-        latInput.value = lat.toFixed(6);
-        lngInput.value = lng.toFixed(6);
-        pinStatus.textContent = `Pinned at: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-    }
-
-    // If editing (or form re-rendered after a validation error), restore existing pin
-    if (latInput.value && lngInput.value) {
-        const savedLat = parseFloat(latInput.value);
-        const savedLng = parseFloat(lngInput.value);
-        if (!isNaN(savedLat) && !isNaN(savedLng)) {
-            setPickupPin(savedLat, savedLng);
-            map.setView([savedLat, savedLng], 15);
-        }
-    }
-
-    // Drop a pin whenever the user clicks the map
-    map.on('click', function (event) {
-        setPickupPin(event.latlng.lat, event.latlng.lng);
-        gpsWarning.classList.add('d-none');
-    });
-
-    // "Use my current location" button with accuracy check
-    const gpsBtn = document.getElementById('use-gps-btn');
-    gpsBtn.addEventListener('click', function () {
-        if (!navigator.geolocation) {
-            gpsWarning.textContent = 'Your browser does not support GPS location. Please click the map.';
-            gpsWarning.classList.remove('d-none');
-            return;
-        }
-
-        pinStatus.textContent = 'Detecting your current location...';
-        gpsWarning.classList.add('d-none');
-
-        navigator.geolocation.getCurrentPosition(
-            function (position) {
-                const lat = position.coords.latitude;
-                const lng = position.coords.longitude;
-                const accuracyMeters = Math.round(position.coords.accuracy);
-
-                setPickupPin(lat, lng);
-                map.setView([lat, lng], 16);
-                pinStatus.textContent = `Pinned at: ${lat.toFixed(5)}, ${lng.toFixed(5)} (GPS accuracy: ±${accuracyMeters} m)`;
-
-                // Warn the user if GPS accuracy is poor (> 200 m)
-                if (accuracyMeters > 200) {
-                    gpsWarning.textContent = `Location accuracy is low (±${accuracyMeters} m). Please drag or click the map to adjust the exact pin.`;
-                    gpsWarning.classList.remove('d-none');
-                }
-            },
-            function () {
-                pinStatus.textContent = 'Could not read GPS location. Please click the map to drop a pin.';
-            },
-            { enableHighAccuracy: true, timeout: 10000 }
-        );
-    });
+    // Live preview for the optional food photo input.
+    (function () {
+        const photoInput = document.getElementById('id_photo');
+        const wrap = document.getElementById('photo-preview-wrap');
+        const img = document.getElementById('photo-preview-img');
+        if (!photoInput || !wrap || !img) return;
+        photoInput.addEventListener('change', function () {
+            const file = photoInput.files && photoInput.files[0];
+            if (!file) return;
+            img.src = URL.createObjectURL(file);
+            wrap.classList.remove('d-none');
+        });
+    })();
 </script>
 {% endblock %}

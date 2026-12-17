@@ -174,7 +174,9 @@ class ListingForm(forms.ModelForm):
             'address': forms.Textarea(
                 attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Pickup address / landmark'}
             ),
-            'photo': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+            'photo': forms.ClearableFileInput(
+                attrs={'class': 'form-control', 'accept': '.jpg,.jpeg,.png,image/jpeg,image/png'}
+            ),
         }
 
     def clean_servings(self):
@@ -189,6 +191,39 @@ class ListingForm(forms.ModelForm):
         if servings is None or servings < 1:
             raise forms.ValidationError('Servings must be at least 1.')
         return servings
+
+    def clean_photo(self):
+        """
+        Validates optional listing photo: must be JPG or PNG and under 2 MB.
+        """
+        from pathlib import Path
+        from django.core.files.uploadedfile import UploadedFile
+        from PIL import Image, UnidentifiedImageError
+
+        photo = self.cleaned_data.get('photo')
+        if not photo or not isinstance(photo, UploadedFile):
+            return photo
+
+        max_bytes = 2 * 1024 * 1024
+        if photo.size > max_bytes:
+            raise forms.ValidationError('Photo must be under 2 MB.')
+
+        ext = Path(photo.name).suffix.lower()
+        if ext not in ('.jpg', '.jpeg', '.png'):
+            raise forms.ValidationError('Only JPG and PNG images are allowed.')
+
+        try:
+            photo.seek(0)
+            with Image.open(photo) as img:
+                img_format = (img.format or '').upper()
+            photo.seek(0)
+        except (UnidentifiedImageError, OSError):
+            raise forms.ValidationError('Please upload a valid JPG or PNG image file.')
+
+        if img_format not in ('JPEG', 'PNG'):
+            raise forms.ValidationError('Only JPG and PNG images are allowed.')
+
+        return photo
 
     def clean_expires_at(self):
         """

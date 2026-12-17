@@ -16,6 +16,7 @@ urlpatterns = [
     path('choose-role/', views.choose_role, name='choose_role'),
     path('signup/', views.signup_view, name='signup'),
     path('login/', views.login_view, name='login'),
+    path('demo-login/', views.demo_quick_login, name='demo_quick_login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
 
     # Role-based redirect and dashboards
@@ -33,6 +34,7 @@ urlpatterns = [
     path('claims/<int:claim_id>/rate/', views.rate_claim, name='rate_claim'),
     path('notifications/', views.notifications_view, name='notifications'),
     path('profile/', views.profile_view, name='profile'),
+    path('manage/ngos/', views.manage_ngos, name='manage_ngos'),
 
     # Built-in Django password reset flow (emails print to terminal with console backend)
     path(

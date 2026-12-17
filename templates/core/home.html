@@ -1,6 +1,7 @@
 {# templates/core/home.html #}
 {# Public landing page for Surplus Food Connect with Hero, Real Counters, About, Problem, Solution, FAQ, and Contact. #}
 {% extends 'layouts/public.html' %}
+{% load food_media %}
 
 {% block title %}Surplus Food Connect — UN SDG 2 Zero Hunger{% endblock %}
 
@@ -8,26 +9,46 @@
 
 <!-- 1. HERO SECTION -->
 <section id="hero" class="hero-section">
-    <div class="container py-4">
-        <div class="row align-items-center">
-            <div class="col-lg-8">
+    <div class="container py-3 py-lg-4">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-6">
                 <span class="badge rounded-pill mb-3 px-3 py-2" style="background-color: var(--color-accent); color: var(--color-text);">
                     UN SDG 2: Zero Hunger
                 </span>
                 <h1 class="display-5 fw-bold mb-3">
-                    Reduce Food Waste, Feed People, Build a Kinder Community
+                    Turn Surplus Food into Someone's <span class="text-brand">Next Meal</span>
                 </h1>
-                <p class="lead mb-4 opacity-90">
-                    Connecting hotels, wedding halls, hostel messes, and restaurants with nearby verified NGOs
-                    to rescue surplus food before it goes to waste.
+                <p class="lead text-muted mb-4">
+                    A community platform connecting hotels, wedding halls, hostel messes, and restaurants
+                    with nearby verified NGOs to rescue surplus food before it goes to waste.
                 </p>
                 <div class="d-flex flex-wrap gap-3">
-                    <a href="{% url 'signup' %}?role=donor" class="btn btn-light btn-lg fw-semibold px-4 text-brand">
+                    <a href="{% url 'signup' %}?role=donor" class="btn btn-brand btn-lg fw-semibold px-4">
                         <i class="bi bi-plus-circle me-2"></i> Donate Food
                     </a>
-                    <a href="{% url 'signup' %}?role=ngo" class="btn btn-outline-light btn-lg px-4">
-                        <i class="bi bi-search me-2"></i> Find Food (NGO)
+                    <a href="{% url 'signup' %}?role=ngo" class="btn btn-outline-brand btn-lg fw-semibold px-4">
+                        <i class="bi bi-search me-2"></i> Find Food
                     </a>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                {% hero_image_url as hero_img %}
+                <div class="hero-showcase-box d-flex align-items-center justify-content-center">
+                    {% if hero_img %}
+                        <img src="{{ hero_img }}" alt="Freshly prepared surplus meals ready to share">
+                    {% else %}
+                        <div class="p-4 p-md-5 text-center">
+                            <div class="d-flex justify-content-center gap-3 fs-1 mb-3" style="color: var(--color-accent);">
+                                <i class="bi bi-bowl-hot-fill"></i>
+                                <i class="bi bi-egg-fried"></i>
+                                <i class="bi bi-cup-hot-fill"></i>
+                            </div>
+                            <h4 class="text-white fw-bold mb-2">Fresh Meals, Zero Waste</h4>
+                            <p class="small text-white-50 mb-0">
+                                Cooked meals, biryani, rice, and bakery items shared safely with nearby NGOs.
+                            </p>
+                        </div>
+                    {% endif %}
                 </div>
             </div>
         </div>

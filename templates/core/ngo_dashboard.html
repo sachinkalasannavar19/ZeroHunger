@@ -1,6 +1,7 @@
 {# templates/core/ngo_dashboard.html #}
 {# NGO Available Food page (Screen 7): filters, Leaflet map markers, nearby food cards, and safe Claim button. #}
 {% extends 'layouts/app.html' %}
+{% load static food_media %}
 
 {% block title %}Available Food — Surplus Food Connect{% endblock %}
 {% block page_title %}Available Food Donations{% endblock %}
@@ -69,7 +70,13 @@
             <h6 class="fw-bold mb-0"><i class="bi bi-map me-1 text-brand"></i>Nearby Food Map (within {{ selected_radius }} km)</h6>
             <small class="text-muted">{{ nearby_items|length }} listing(s) found &bull; Claim timeout: {{ claim_timeout_minutes }} min to collect</small>
         </div>
-        <div id="ngo-nearby-map" style="height: 280px; border-radius: 10px;"></div>
+        <div id="ngo-nearby-map"
+             data-sfc-map="nearby"
+             data-lat="{{ profile.lat|default_if_none:'' }}"
+             data-lng="{{ profile.lng|default_if_none:'' }}"
+             data-radius-km="{{ selected_radius }}"
+             data-markers-script="nearby-markers-data"
+             style="height: 280px; border-radius: 10px;"></div>
     </div>
 
     <!-- Nearby Food Cards (nearest first) -->
@@ -80,12 +87,17 @@
                 <div class="col-12">
                     <div class="card border-0 shadow-sm p-3 bg-white">
                         <div class="row align-items-center g-3">
-                            {% if item.photo %}
-                                <div class="col-md-2">
-                                    <img src="{{ item.photo.url }}" alt="{{ item.food_name }}" class="img-fluid rounded" style="height: 95px; width: 100%; object-fit: cover;">
-                                </div>
-                            {% endif %}
-                            <div class="{% if item.photo %}col-md-7{% else %}col-md-9{% endif %}">
+                            <div class="col-4 col-sm-3 col-md-2">
+                                {% listing_image_url item as item_img %}
+                                {% if item_img %}
+                                    <img src="{{ item_img }}" alt="{{ item.food_name }}" class="food-photo-thumb">
+                                {% else %}
+                                    <div class="food-photo-placeholder" style="height: 96px;">
+                                        <i class="bi {{ item.food_type|food_type_icon }} fs-3"></i>
+                                    </div>
+                                {% endif %}
+                            </div>
+                            <div class="col-8 col-sm-9 col-md-7">
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                     <h5 class="fw-bold mb-0">{{ item.food_name }}</h5>
                                     {% if item.is_urgent %}
@@ -127,36 +139,6 @@
 {% block extra_js %}
 {% if profile.verified and has_location %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-    const ngoLat = {{ profile.lat }};
-    const ngoLng = {{ profile.lng }};
-
-    const map = L.map('ngo-nearby-map').setView([ngoLat, ngoLng], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
-
-    // Draw a dashed radius circle around the NGO's location
-    L.circle([ngoLat, ngoLng], {
-        radius: {{ selected_radius }} * 1000,
-        color: '#2E7D32',
-        fillColor: '#2E7D32',
-        fillOpacity: 0.08,
-        weight: 1.5
-    }).addTo(map);
-
-    // Mark the NGO's own location
-    L.marker([ngoLat, ngoLng]).addTo(map)
-        .bindPopup('<strong>Your NGO Location</strong>');
-
-    // Add a marker for each nearby food listing
-    const markersData = JSON.parse(document.getElementById('nearby-markers-data').textContent);
-    markersData.forEach(function (item) {
-        L.marker([item.lat, item.lng]).addTo(map)
-            .bindPopup(
-                `<strong>${item.food_name}</strong><br>${item.servings} servings &bull; ${item.distance_km} km<br>${item.time_left}`
-            );
-    });
-</script>
+<script src="{% static 'js/maps.js' %}"></script>
 {% endif %}
 {% endblock %}

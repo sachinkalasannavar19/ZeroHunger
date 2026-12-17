@@ -66,6 +66,21 @@ def notify_user(user, message, link=''):
     )
 
 
+def set_profile_approval_status(profile, status):
+    """
+    Updates Profile.approval_status and keeps Profile.verified in sync from one place.
+    Used by both the in-site /manage/ngos/ page and Django Admin actions.
+
+    Example:
+        >>> set_profile_approval_status(ngo_profile, 'approved')
+    """
+    if status not in ('pending', 'approved', 'rejected'):
+        raise ValueError(f"Unsupported approval status: {status}")
+    profile.approval_status = status
+    profile.verified = (status == 'approved')
+    profile.save(update_fields=['approval_status', 'verified'])
+
+
 def send_safe_email(subject, message, recipient_list):
     """
     Sends an email using Django's configured EMAIL_BACKEND.

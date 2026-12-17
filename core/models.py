@@ -21,6 +21,12 @@ ROLE_CHOICES = [
     ('ngo', 'NGO'),
 ]
 
+APPROVAL_STATUS_CHOICES = [
+    ('pending', 'Pending'),
+    ('approved', 'Approved'),
+    ('rejected', 'Rejected'),
+]
+
 FOOD_TYPE_CHOICES = [
     ('Cooked Meals', 'Cooked Meals'),
     ('Biryani/Pulao', 'Biryani/Pulao'),
@@ -69,6 +75,12 @@ class Profile(models.Model):
     lng = models.FloatField(null=True, blank=True)
     # Donors are verified on signup; NGOs start False until approved in Django admin.
     verified = models.BooleanField(default=False)
+    # Tracks pending / approved / rejected explicitly for the in-site Admin NGO page.
+    approval_status = models.CharField(
+        max_length=10,
+        choices=APPROVAL_STATUS_CHOICES,
+        default='pending',
+    )
 
     def average_rating(self):
         """

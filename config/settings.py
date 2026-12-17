@@ -68,6 +68,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.admin_pending_ngos_count',
             ],
         },
     },
@@ -174,6 +175,9 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@surplusfoodconnect
 # Password read from .env when creating demo/seed accounts in later phases.
 DEMO_PASSWORD = os.getenv('DEMO_PASSWORD', '')
 
+# Quick-login buttons on /login/ for local demos only. Active ONLY when BOTH this and DEBUG are True.
+DEMO_QUICK_LOGIN = os.getenv('DEMO_QUICK_LOGIN', 'False').strip().lower() == 'true'
+
 # Search radius choices (in kilometres) shown to NGOs, and the default radius.
 DEFAULT_RADIUS_KM = 5
 RADIUS_OPTIONS_KM = [2, 5, 10]
@@ -181,6 +185,9 @@ RADIUS_OPTIONS_KM = [2, 5, 10]
 # Default map center: Government Engineering College, Talakal, Koppal, Karnataka.
 DEFAULT_MAP_LAT = 15.3692
 DEFAULT_MAP_LNG = 76.0044
+
+# Send origin on cross-origin requests so OpenStreetMap tile servers accept our requests.
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
 
 # How long (in minutes) an NGO has to collect food after claiming before the claim is released.
 CLAIM_TIMEOUT_MINUTES = 60

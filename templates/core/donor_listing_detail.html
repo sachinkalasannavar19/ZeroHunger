@@ -1,6 +1,7 @@
 {# templates/core/donor_listing_detail.html #}
 {# Donation Details page with 3-step tracker (Posted, Claimed, Collected) and claiming NGO info. #}
 {% extends 'layouts/app.html' %}
+{% load static food_media %}
 
 {% block title %}{{ listing.food_name }} — Surplus Food Connect{% endblock %}
 {% block page_title %}Donation Details{% endblock %}
@@ -31,36 +32,42 @@
 
     <div class="row text-center g-3">
         <!-- Step 1: Posted -->
-        <div class="col-md-4">
-            <div class="p-3 rounded border border-success bg-light">
-                <i class="bi bi-check-circle-fill fs-3 text-brand"></i>
-                <div class="fw-bold mt-1">1. Posted</div>
-                <small class="text-muted">{{ listing.created_at|date:"d M Y, h:i A" }}</small>
+        <div class="col-4">
+            <div class="p-2 p-md-3 rounded border border-success bg-light h-100">
+                <div class="tracker-step-circle tracker-step-done">
+                    <i class="bi bi-check-lg"></i>
+                </div>
+                <div class="fw-bold small">1. Posted</div>
+                <small class="text-muted d-none d-sm-block">{{ listing.created_at|date:"d M Y, h:i A" }}</small>
             </div>
         </div>
 
         <!-- Step 2: Claimed -->
-        <div class="col-md-4">
-            <div class="p-3 rounded border {% if claim %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
-                <i class="bi {% if claim %}bi-check-circle-fill text-brand{% else %}bi-circle text-muted{% endif %} fs-3"></i>
-                <div class="fw-bold mt-1">2. Claimed</div>
+        <div class="col-4">
+            <div class="p-2 p-md-3 rounded border h-100 {% if claim %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
+                <div class="tracker-step-circle {% if claim %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
+                    <i class="bi {% if claim %}bi-check-lg{% else %}bi-hand-thumbs-up{% endif %}"></i>
+                </div>
+                <div class="fw-bold small">2. Claimed</div>
                 {% if claim %}
-                    <small class="text-muted">{{ claim.claimed_at|date:"d M Y, h:i A" }}</small>
+                    <small class="text-muted d-none d-sm-block">{{ claim.claimed_at|date:"d M Y, h:i A" }}</small>
                 {% else %}
-                    <small class="text-muted">Waiting for an NGO</small>
+                    <small class="text-muted d-none d-sm-block">Waiting for an NGO</small>
                 {% endif %}
             </div>
         </div>
 
         <!-- Step 3: Collected -->
-        <div class="col-md-4">
-            <div class="p-3 rounded border {% if claim and claim.collected_at %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
-                <i class="bi {% if claim and claim.collected_at %}bi-check-circle-fill text-brand{% else %}bi-circle text-muted{% endif %} fs-3"></i>
-                <div class="fw-bold mt-1">3. Collected</div>
+        <div class="col-4">
+            <div class="p-2 p-md-3 rounded border h-100 {% if claim and claim.collected_at %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
+                <div class="tracker-step-circle {% if claim and claim.collected_at %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
+                    <i class="bi {% if claim and claim.collected_at %}bi-check-lg{% else %}bi-bag-check{% endif %}"></i>
+                </div>
+                <div class="fw-bold small">3. Collected</div>
                 {% if claim and claim.collected_at %}
-                    <small class="text-muted">{{ claim.collected_at|date:"d M Y, h:i A" }}</small>
+                    <small class="text-muted d-none d-sm-block">{{ claim.collected_at|date:"d M Y, h:i A" }}</small>
                 {% else %}
-                    <small class="text-muted">Pending pickup</small>
+                    <small class="text-muted d-none d-sm-block">Pending pickup</small>
                 {% endif %}
             </div>
         </div>
@@ -140,8 +147,14 @@
                 </div>
             </div>
 
-            {% if listing.photo %}
-                <img src="{{ listing.photo.url }}" alt="{{ listing.food_name }}" class="img-fluid rounded mb-3" style="max-height: 240px; object-fit: cover;">
+            {% listing_image_url listing as detail_img %}
+            {% if detail_img %}
+                <img src="{{ detail_img }}" alt="{{ listing.food_name }}" class="food-photo-detail mb-3">
+            {% else %}
+                <div class="food-photo-placeholder mb-3" style="height: 160px;">
+                    <i class="bi {{ listing.food_type|food_type_icon }} fs-1 mb-1"></i>
+                    <small class="text-white-50">{{ listing.food_type }}</small>
+                </div>
             {% endif %}
 
             <ul class="list-unstyled d-grid gap-2 mb-4">
@@ -169,7 +182,14 @@
     <div class="col-lg-5">
         <div class="card border-0 shadow-sm p-4 bg-white h-100">
             <h6 class="fw-bold mb-3"><i class="bi bi-geo-alt-fill text-brand me-1"></i>Pinned Pickup Location</h6>
-            <div id="detail-map" style="height: 280px; border-radius: 10px;"></div>
+            <div id="detail-map"
+                 data-sfc-map="detail"
+                 data-lat="{{ listing.lat|default_if_none:'' }}"
+                 data-lng="{{ listing.lng|default_if_none:'' }}"
+                 data-default-lat="{{ default_lat|default_if_none:'' }}"
+                 data-default-lng="{{ default_lng|default_if_none:'' }}"
+                 data-zoom="15"
+                 style="height: 280px; border-radius: 10px;"></div>
         </div>
     </div>
 </div>
@@ -179,13 +199,5 @@
 
 {% block extra_js %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-    const lat = {{ listing.lat }};
-    const lng = {{ listing.lng }};
-    const detailMap = L.map('detail-map').setView([lat, lng], 15);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(detailMap);
-    L.marker([lat, lng]).addTo(detailMap);
-</script>
+<script src="{% static 'js/maps.js' %}"></script>
 {% endblock %}

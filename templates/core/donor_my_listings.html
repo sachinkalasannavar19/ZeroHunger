@@ -1,6 +1,7 @@
 {# templates/core/donor_my_listings.html #}
 {# My Donations page with status filter pills and Edit/Cancel buttons when modifiable. #}
 {% extends 'layouts/app.html' %}
+{% load food_media %}
 
 {% block title %}My Donations — Surplus Food Connect{% endblock %}
 {% block page_title %}My Donations{% endblock %}
@@ -43,7 +44,19 @@
                     {% for row in listing_rows %}
                         {% with item=row.listing status_now=row.listing.display_status %}
                         <tr>
-                            <td class="fw-semibold">{{ item.food_name }}</td>
+                            <td class="fw-semibold">
+                                <div class="d-flex align-items-center gap-2">
+                                    {% listing_image_url item as row_img %}
+                                    {% if row_img %}
+                                        <img src="{{ row_img }}" alt="{{ item.food_name }}" class="rounded" style="width: 42px; height: 42px; object-fit: cover; flex-shrink: 0;">
+                                    {% else %}
+                                        <div class="food-photo-placeholder" style="width: 42px; height: 42px; flex-shrink: 0;">
+                                            <i class="bi {{ item.food_type|food_type_icon }}"></i>
+                                        </div>
+                                    {% endif %}
+                                    <span>{{ item.food_name }}</span>
+                                </div>
+                            </td>
                             <td class="small text-muted">{{ item.food_type }}</td>
                             <td>{{ item.quantity_text }}</td>
                             <td>{{ item.servings }}</td>

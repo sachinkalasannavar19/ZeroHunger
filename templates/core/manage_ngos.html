@@ -1,0 +1,140 @@
+{# templates/core/manage_ngos.html #}
+{# In-site Admin NGO verification page (/manage/ngos/) for staff and superusers. #}
+{% extends 'layouts/app.html' %}
+{% load static %}
+
+{% block title %}Admin NGO Verification — Surplus Food Connect{% endblock %}
+{% block page_title %}Admin: NGO Verification{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+
+{% block page_content %}
+<!-- Summary Counts Header -->
+<div class="card border-0 shadow-sm p-3 bg-white mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h5 class="fw-bold mb-1">NGO Approval Queue</h5>
+            <p class="text-muted small mb-0">Review registered NGOs, verify their details, and approve or reject access.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="badge bg-warning text-dark px-3 py-2">Pending: {{ pending_count }}</span>
+            <span class="badge badge-available px-3 py-2">Approved: {{ approved_count }}</span>
+            <span class="badge badge-expired px-3 py-2">Rejected: {{ rejected_count }}</span>
+        </div>
+    </div>
+</div>
+
+<!-- Filter Tabs: Pending / Approved / Rejected -->
+<ul class="nav nav-pills mb-3 gap-2">
+    <li class="nav-item">
+        <a class="nav-link {% if tab == 'pending' %}active bg-brand text-white{% else %}bg-white text-dark border{% endif %}"
+           href="{% url 'manage_ngos' %}?tab=pending">
+            Pending ({{ pending_count }})
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if tab == 'approved' %}active bg-brand text-white{% else %}bg-white text-dark border{% endif %}"
+           href="{% url 'manage_ngos' %}?tab=approved">
+            Approved ({{ approved_count }})
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if tab == 'rejected' %}active bg-brand text-white{% else %}bg-white text-dark border{% endif %}"
+           href="{% url 'manage_ngos' %}?tab=rejected">
+            Rejected ({{ rejected_count }})
+        </a>
+    </li>
+</ul>
+
+<!-- NGO Rows -->
+{% if ngos %}
+    <div class="d-grid gap-3">
+        {% for ngo in ngos %}
+            <div class="card border-0 shadow-sm p-3 bg-white">
+                <div class="row g-3 align-items-center">
+                    <!-- NGO Info -->
+                    <div class="col-lg-6">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <h5 class="fw-bold mb-0">{{ ngo.organization_name }}</h5>
+                            {% if ngo.approval_status == 'approved' %}
+                                <span class="badge badge-available">Approved</span>
+                            {% elif ngo.approval_status == 'rejected' %}
+                                <span class="badge badge-expired">Rejected</span>
+                            {% else %}
+                                <span class="badge badge-claimed">Pending</span>
+                            {% endif %}
+                        </div>
+                        <ul class="list-unstyled small text-muted mb-0 d-grid gap-1">
+                            <li><strong>Contact Person:</strong> {{ ngo.user.first_name|default:ngo.user.username }}</li>
+                            <li><strong>Phone:</strong> {{ ngo.phone }}</li>
+                            <li><strong>Email:</strong> {{ ngo.user.email|default:"Not provided" }}</li>
+                            <li><strong>Address:</strong> {{ ngo.address|default:"Not provided" }}</li>
+                            <li><strong>Registered:</strong> {{ ngo.user.date_joined|date:"d M Y, h:i A" }}</li>
+                        </ul>
+                    </div>
+
+                    <!-- Location Preview (small map or unpinned note) -->
+                    <div class="col-lg-3">
+                        {% if ngo.lat is not None and ngo.lng is not None %}
+                            <div id="ngo-map-{{ ngo.id }}"
+                                 data-sfc-map="detail"
+                                 data-lat="{{ ngo.lat }}"
+                                 data-lng="{{ ngo.lng }}"
+                                 data-default-lat="{{ default_lat }}"
+                                 data-default-lng="{{ default_lng }}"
+                                 data-zoom="14"
+                                 style="height: 120px; border-radius: 8px; border: 1px solid #d0d7d0;"></div>
+                            <div class="small text-muted mt-1">{{ ngo.lat|floatformat:4 }}, {{ ngo.lng|floatformat:4 }}</div>
+                        {% else %}
+                            <div class="p-3 rounded border bg-light text-center small text-muted">
+                                <i class="bi bi-geo-alt d-block fs-5 mb-1"></i>
+                                Location not pinned yet
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Approve / Reject POST Actions -->
+                    <div class="col-lg-3 d-grid gap-2">
+                        {% if ngo.approval_status != 'approved' %}
+                            <form method="post" action="{% url 'manage_ngos' %}"
+                                  onsubmit="return confirm('Approve {{ ngo.organization_name|escapejs }}?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="profile_id" value="{{ ngo.id }}">
+                                <input type="hidden" name="action" value="approve">
+                                <input type="hidden" name="tab" value="{{ tab }}">
+                                <button type="submit" class="btn btn-brand w-100 btn-sm">
+                                    <i class="bi bi-check-circle me-1"></i> Approve
+                                </button>
+                            </form>
+                        {% endif %}
+
+                        {% if ngo.approval_status != 'rejected' %}
+                            <form method="post" action="{% url 'manage_ngos' %}"
+                                  onsubmit="return confirm('Reject {{ ngo.organization_name|escapejs }}? The account will remain active but unverified.');">
+                                {% csrf_token %}
+                                <input type="hidden" name="profile_id" value="{{ ngo.id }}">
+                                <input type="hidden" name="action" value="reject">
+                                <input type="hidden" name="tab" value="{{ tab }}">
+                                <button type="submit" class="btn btn-outline-danger w-100 btn-sm">
+                                    <i class="bi bi-x-circle me-1"></i> Reject
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm p-4 bg-white text-center text-muted">
+        No {{ tab }} NGOs right now.
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{% static 'js/maps.js' %}"></script>
+{% endblock %}
