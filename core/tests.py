@@ -6,10 +6,12 @@ Short, focused unit tests for core business rules and utilities.
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
+from django.conf import settings
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
+from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -859,3 +861,73 @@ class RatingFlowTests(TestCase):
         low_filter = LowRatingFilter(filter_req, filter_req.GET.copy(), Rating, RatingAdmin(Rating, AdminSite()))
         low_qs = low_filter.queryset(filter_req, Rating.objects.all())
         self.assertEqual(list(low_qs.values_list('score', flat=True)), [2])
+
+
+class Phase8DemoPolishTests(TestCase):
+    """
+    Tests for Phase 8: seed_demo (counts, distances, idempotency, --reset safety),
+    custom 500 template, and cross-user isolation.
+    """
+
+    @override_settings(DEMO_PASSWORD='TestDemoPassword123!')
+    def test_seed_demo_counts_distances_idempotency_and_reset(self):
+        real_user = User.objects.create_user(username='real_owner@example.com', password='p')
+        Profile.objects.create(user=real_user, role='donor', organization_name='Real Donor', phone='111', verified=True)
+
+        call_command('seed_demo', stdout=StringIO())
+        self.assertEqual(Profile.objects.filter(user__username__startswith='demo_', role='donor').count(), 5)
+        ngos = Profile.objects.filter(user__username__startswith='demo_', role='ngo', verified=True)
+        self.assertEqual(ngos.count(), 6)
+
+        distances = sorted(
+            haversine_distance_km(settings.DEFAULT_MAP_LAT, settings.DEFAULT_MAP_LNG, p.lat, p.lng)
+            for p in ngos
+        )
+        self.assertEqual(sum(1 for d in distances if d <= 2.0), 2)
+        self.assertEqual(sum(1 for d in distances if 3.0 <= d <= 5.0), 2)
+        self.assertEqual(sum(1 for d in distances if 7.0 <= d <= 10.0), 2)
+
+        demo_listings = Listing.objects.filter(donor__username__startswith='demo_')
+        self.assertEqual(demo_listings.count(), 10)
+        self.assertEqual(demo_listings.filter(status='available').count(), 5)
+        self.assertEqual(demo_listings.filter(status='claimed').count(), 2)
+        self.assertEqual(demo_listings.filter(status='collected').count(), 2)
+        self.assertEqual(demo_listings.filter(status='expired').count(), 1)
+
+        # Running seed_demo twice creates zero duplicates
+        call_command('seed_demo', stdout=StringIO())
+        self.assertEqual(User.objects.filter(username__startswith='demo_').count(), 11)
+        self.assertEqual(Listing.objects.filter(donor__username__startswith='demo_').count(), 10)
+
+        # --reset removes only demo_ accounts and preserves real_user
+        call_command('seed_demo', '--reset', stdout=StringIO())
+        self.assertTrue(User.objects.filter(username='real_owner@example.com').exists())
+        self.assertEqual(User.objects.filter(username__startswith='demo_').count(), 11)
+        self.assertEqual(Listing.objects.filter(donor__username__startswith='demo_').count(), 10)
+
+    def test_custom_500_template_and_cross_user_isolation(self):
+        html = render_to_string('500.html')
+        self.assertIn('500', html)
+        self.assertIn('Something Went Wrong', html)
+
+        d1 = User.objects.create_user(username='d1_iso@example.com', password='p')
+        Profile.objects.create(user=d1, role='donor', organization_name='D1', phone='1', verified=True)
+        d2 = User.objects.create_user(username='d2_iso@example.com', password='p')
+        Profile.objects.create(user=d2, role='donor', organization_name='D2', phone='2', verified=True)
+
+        listing = Listing.objects.create(
+            donor=d1,
+            food_name='Private Food',
+            food_type='Cooked Meals',
+            quantity_text='10 plates',
+            servings=10,
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            expires_at=timezone.now() + timedelta(hours=2),
+        )
+
+        self.client.login(username='d2_iso@example.com', password='p')
+        self.assertEqual(self.client.get(reverse('donor_listing_detail', args=[listing.id])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('donor_edit_listing', args=[listing.id])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('donor_cancel_listing', args=[listing.id])).status_code, 404)
