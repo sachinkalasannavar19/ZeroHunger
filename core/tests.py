@@ -726,3 +726,58 @@ class PickupCode4DigitTests(TestCase):
         listing.refresh_from_db()
         self.assertEqual(listing.status, 'collected')
         self.assertEqual(self.client.get(reverse('home')).context['meals_saved'], 35)
+
+
+class UrgencySortingTests(TestCase):
+    """
+    Tests for Phase 7C: Urgent badge (< 1 hour left) and urgency-score sorting.
+    """
+
+    def test_urgent_badge_and_urgency_score_sorting(self):
+        donor = User.objects.create_user(username='d7c@example.com', email='d7c@example.com', password='p')
+        Profile.objects.create(user=donor, role='donor', organization_name='Mess', phone='999', verified=True)
+
+        ngo = User.objects.create_user(username='n7c@example.com', email='n7c@example.com', password='p')
+        Profile.objects.create(
+            user=ngo,
+            role='ngo',
+            organization_name='Seva',
+            phone='888',
+            lat=15.3692,
+            lng=76.0044,
+            verified=True,
+        )
+
+        # Listing 1: expires in 5 hours, 10 servings (lower urgency)
+        later_listing = Listing.objects.create(
+            donor=donor,
+            food_name='Later Meals',
+            food_type='Cooked Meals',
+            quantity_text='10 plates',
+            servings=10,
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            expires_at=timezone.now() + timedelta(hours=5),
+        )
+        # Listing 2: expires in 30 minutes, 40 servings (urgent + higher score)
+        urgent_listing = Listing.objects.create(
+            donor=donor,
+            food_name='Urgent Biryani',
+            food_type='Biryani/Pulao',
+            quantity_text='40 plates',
+            servings=40,
+            address='Talakal',
+            lat=15.3692,
+            lng=76.0044,
+            expires_at=timezone.now() + timedelta(minutes=30),
+        )
+
+        self.assertFalse(later_listing.is_urgent())
+        self.assertTrue(urgent_listing.is_urgent())
+
+        self.client.login(username='n7c@example.com', password='p')
+        resp = self.client.get(reverse('ngo_dashboard'))
+        items = resp.context['nearby_items']
+        self.assertEqual(items[0]['listing'].id, urgent_listing.id)
+        self.assertContains(resp, 'Urgent')
