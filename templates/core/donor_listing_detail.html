@@ -1,10 +1,11 @@
 {# templates/core/donor_listing_detail.html #}
-{# Donation Details page with 3-step tracker (Posted, Claimed, Collected) and claiming NGO info. #}
+{# Donation Tracking page (Screen 8): horizontal 4-step tracker + donation card below. #}
 {% extends 'layouts/app.html' %}
 {% load static food_media %}
 
 {% block title %}{{ listing.food_name }} — Surplus Food Connect{% endblock %}
-{% block page_title %}Donation Details{% endblock %}
+{% block page_title %}Donation Tracking{% endblock %}
+{% block page_subtitle %}<small class="text-muted d-none d-sm-block">Track the status of your donations in real time.</small>{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -13,10 +14,10 @@
 {% block page_content %}
 {% with status_now=listing.display_status %}
 
-<!-- 1. 4-STEP TRACKER: POSTED -> APPROVED -> CLAIMED -> COLLECTED -->
-<div class="card border-0 shadow-sm p-4 bg-white mb-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="fw-bold mb-0">Donation Tracking</h5>
+<!-- 1. HORIZONTAL 4-STEP TRACKER: POSTED -> APPROVED -> CLAIMED -> COLLECTED -->
+<div class="card border-0 shadow-sm p-3 p-md-4 bg-white mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <h5 class="fw-bold mb-0">Status Progress</h5>
         {% if status_now == 'pending_review' %}
             <span class="badge badge-pending px-3 py-2">Pending review</span>
         {% elif status_now == 'available' %}
@@ -35,68 +36,60 @@
     </div>
 
     {% if status_now == 'rejected' and listing.review_note %}
-        <div class="alert alert-danger py-2 px-3 small mb-3">
+        <div class="alert alert-danger py-2 px-3 small mb-4">
             <strong>Rejection reason:</strong> {{ listing.review_note }}
         </div>
     {% endif %}
 
-    <div class="row text-center g-3">
+    <div class="tracker-horizontal">
         <!-- Step 1: Posted -->
-        <div class="col-6 col-md-3">
-            <div class="p-2 p-md-3 rounded border border-success bg-light h-100">
-                <div class="tracker-step-circle tracker-step-done">
-                    <i class="bi bi-check-lg"></i>
-                </div>
-                <div class="fw-bold small">1. Posted</div>
-                <small class="text-muted d-none d-sm-block">{{ listing.created_at|date:"d M Y, h:i A" }}</small>
+        <div class="tracker-step-node is-done">
+            <div class="tracker-step-circle tracker-step-done">
+                <i class="bi bi-check-lg"></i>
             </div>
+            <div class="tracker-step-label">Posted</div>
+            <div class="tracker-step-time">{{ listing.created_at|date:"h:i A" }}<br class="d-none d-sm-inline"> {{ listing.created_at|date:"d M" }}</div>
         </div>
 
         <!-- Step 2: Approved -->
-        <div class="col-6 col-md-3">
-            <div class="p-2 p-md-3 rounded border h-100 {% if listing.reviewed_at and listing.status != 'rejected' %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
-                <div class="tracker-step-circle {% if listing.reviewed_at and listing.status != 'rejected' %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
-                    <i class="bi {% if listing.reviewed_at and listing.status != 'rejected' %}bi-check-lg{% else %}bi-shield-check{% endif %}"></i>
-                </div>
-                <div class="fw-bold small">2. Approved</div>
-                {% if listing.reviewed_at and listing.status != 'rejected' %}
-                    <small class="text-muted d-none d-sm-block">{{ listing.reviewed_at|date:"d M Y, h:i A" }}</small>
-                {% elif listing.status == 'rejected' %}
-                    <small class="text-danger d-none d-sm-block">Rejected</small>
-                {% else %}
-                    <small class="text-muted d-none d-sm-block">Waiting for admin</small>
-                {% endif %}
+        <div class="tracker-step-node {% if listing.reviewed_at and listing.status != 'rejected' %}is-done{% endif %}">
+            <div class="tracker-step-circle {% if listing.reviewed_at and listing.status != 'rejected' %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
+                <i class="bi {% if listing.reviewed_at and listing.status != 'rejected' %}bi-check-lg{% else %}bi-shield-check{% endif %}"></i>
             </div>
+            <div class="tracker-step-label">Approved</div>
+            {% if listing.reviewed_at and listing.status != 'rejected' %}
+                <div class="tracker-step-time">{{ listing.reviewed_at|date:"h:i A" }}<br class="d-none d-sm-inline"> {{ listing.reviewed_at|date:"d M" }}</div>
+            {% elif listing.status == 'rejected' %}
+                <div class="tracker-step-time text-danger">Rejected</div>
+            {% else %}
+                <div class="tracker-step-time">Pending</div>
+            {% endif %}
         </div>
 
         <!-- Step 3: Claimed -->
-        <div class="col-6 col-md-3">
-            <div class="p-2 p-md-3 rounded border h-100 {% if claim %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
-                <div class="tracker-step-circle {% if claim %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
-                    <i class="bi {% if claim %}bi-check-lg{% else %}bi-hand-thumbs-up{% endif %}"></i>
-                </div>
-                <div class="fw-bold small">3. Claimed</div>
-                {% if claim %}
-                    <small class="text-muted d-none d-sm-block">{{ claim.claimed_at|date:"d M Y, h:i A" }}</small>
-                {% else %}
-                    <small class="text-muted d-none d-sm-block">Waiting for an NGO</small>
-                {% endif %}
+        <div class="tracker-step-node {% if claim %}is-done{% endif %}">
+            <div class="tracker-step-circle {% if claim %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
+                <i class="bi {% if claim %}bi-check-lg{% else %}bi-hand-thumbs-up{% endif %}"></i>
             </div>
+            <div class="tracker-step-label">Claimed</div>
+            {% if claim %}
+                <div class="tracker-step-time">{{ claim.claimed_at|date:"h:i A" }}<br class="d-none d-sm-inline"> {{ claim.claimed_at|date:"d M" }}</div>
+            {% else %}
+                <div class="tracker-step-time">Waiting</div>
+            {% endif %}
         </div>
 
         <!-- Step 4: Collected -->
-        <div class="col-6 col-md-3">
-            <div class="p-2 p-md-3 rounded border h-100 {% if claim and claim.collected_at %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
-                <div class="tracker-step-circle {% if claim and claim.collected_at %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
-                    <i class="bi {% if claim and claim.collected_at %}bi-check-lg{% else %}bi-bag-check{% endif %}"></i>
-                </div>
-                <div class="fw-bold small">4. Collected</div>
-                {% if claim and claim.collected_at %}
-                    <small class="text-muted d-none d-sm-block">{{ claim.collected_at|date:"d M Y, h:i A" }}</small>
-                {% else %}
-                    <small class="text-muted d-none d-sm-block">Pending pickup</small>
-                {% endif %}
+        <div class="tracker-step-node {% if claim and claim.collected_at %}is-done{% endif %}">
+            <div class="tracker-step-circle {% if claim and claim.collected_at %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
+                <i class="bi {% if claim and claim.collected_at %}bi-check-lg{% else %}bi-bag-check{% endif %}"></i>
             </div>
+            <div class="tracker-step-label">Collected</div>
+            {% if claim and claim.collected_at %}
+                <div class="tracker-step-time">{{ claim.collected_at|date:"h:i A" }}<br class="d-none d-sm-inline"> {{ claim.collected_at|date:"d M" }}</div>
+            {% else %}
+                <div class="tracker-step-time">Pending</div>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -155,16 +148,24 @@
 </div>
 {% endif %}
 
-<!-- 3. FOOD DETAILS & MAP -->
+<!-- 3. DONATION CARD & PINNED LOCATION -->
 <div class="row g-4">
     <div class="col-lg-7">
         <div class="card border-0 shadow-sm p-4 bg-white h-100">
-            <div class="d-flex justify-content-between align-items-start mb-3">
-                <div>
-                    <h3 class="fw-bold mb-1">{{ listing.food_name }}</h3>
-                    <span class="text-muted small">{{ listing.food_type }}</span>
+            <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-3 mb-3 pb-3 border-bottom">
+                {% listing_image_url listing as detail_img %}
+                {% if detail_img %}
+                    <img src="{{ detail_img }}" alt="{{ listing.food_name }}" class="ngo-food-thumb">
+                {% else %}
+                    <div class="food-photo-placeholder ngo-food-placeholder">
+                        <i class="bi {{ listing.food_type|food_type_icon }} fs-3"></i>
+                    </div>
+                {% endif %}
+                <div class="flex-grow-1 min-width-0">
+                    <h4 class="fw-bold mb-1">{{ listing.food_name }}</h4>
+                    <div class="text-muted small">{{ listing.servings }} servings ({{ listing.quantity_text }}) &bull; {{ listing.food_type }}</div>
                 </div>
-                <div class="text-end">
+                <div class="text-sm-end flex-shrink-0">
                     <small class="text-muted d-block">Pickup Code</small>
                     {% if listing.pickup_code %}
                         <span class="fs-4 fw-bold text-brand">{{ listing.pickup_code }}</span>
@@ -174,18 +175,7 @@
                 </div>
             </div>
 
-            {% listing_image_url listing as detail_img %}
-            {% if detail_img %}
-                <img src="{{ detail_img }}" alt="{{ listing.food_name }}" class="food-photo-detail mb-3">
-            {% else %}
-                <div class="food-photo-placeholder mb-3" style="height: 160px;">
-                    <i class="bi {{ listing.food_type|food_type_icon }} fs-1 mb-1"></i>
-                    <small class="text-white-50">{{ listing.food_type }}</small>
-                </div>
-            {% endif %}
-
             <ul class="list-unstyled d-grid gap-2 mb-4">
-                <li><strong>Quantity:</strong> {{ listing.quantity_text }} ({{ listing.servings }} servings)</li>
                 <li><strong>Best Before:</strong> {{ listing.expires_at|date:"d M Y, h:i A" }} ({{ listing.time_left_label }})</li>
                 <li><strong>Pickup Address:</strong> {{ listing.address }}</li>
                 {% if listing.description %}

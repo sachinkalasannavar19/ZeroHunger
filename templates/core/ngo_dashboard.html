@@ -1,10 +1,11 @@
 {# templates/core/ngo_dashboard.html #}
-{# NGO Available Food page (Screen 7): filters, Leaflet map markers, nearby food cards, and safe Claim button. #}
+{# NGO Available Food page (Screen 7): search + filter bar, nearby food cards, and Leaflet map. #}
 {% extends 'layouts/app.html' %}
 {% load static food_media %}
 
 {% block title %}Available Food — Surplus Food Connect{% endblock %}
 {% block page_title %}Available Food Donations{% endblock %}
+{% block page_subtitle %}<small class="text-muted d-none d-sm-block">Browse and request surplus food in your area.</small>{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -34,39 +35,113 @@
     </div>
 
 {% else %}
-    <!-- Search, Food-Type & Radius Filter Bar -->
+    <!-- Search Box & Filter Button -->
     <div class="card border-0 shadow-sm p-3 bg-white mb-4">
-        <form method="get" class="row g-2 align-items-end">
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold mb-1">Search Food or Area</label>
-                <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search (e.g. Biryani, Talakal)">
+        <form method="get">
+            <div class="d-flex align-items-center gap-2">
+                <div class="input-group ngo-search-input-group flex-grow-1">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search food (e.g., Biryani, Fruits)">
+                </div>
+                <button type="button"
+                        class="btn btn-outline-secondary d-inline-flex align-items-center gap-1 flex-shrink-0"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#ngoFilterPanel"
+                        aria-expanded="{% if food_type_filter or selected_radius != 5 %}true{% else %}false{% endif %}"
+                        aria-controls="ngoFilterPanel"
+                        title="Filter options">
+                    <i class="bi bi-funnel"></i>
+                    <span class="d-none d-sm-inline">Filter</span>
+                </button>
+                <button type="submit" class="btn btn-brand flex-shrink-0">Search</button>
             </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold mb-1">Food Type</label>
-                <select name="food_type" class="form-select">
-                    <option value="">All Food Types</option>
-                    {% for value, label in food_type_choices %}
-                        <option value="{{ value }}" {% if food_type_filter == value %}selected{% endif %}>{{ label }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold mb-1">Search Radius</label>
-                <select name="radius" class="form-select">
-                    {% for km in radius_options %}
-                        <option value="{{ km }}" {% if selected_radius == km %}selected{% endif %}>Within {{ km }} km</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-2 d-grid">
-                <button type="submit" class="btn btn-brand"><i class="bi bi-funnel me-1"></i> Filter</button>
+
+            <div class="collapse {% if food_type_filter or selected_radius != 5 %}show{% endif %} mt-3 pt-3 border-top" id="ngoFilterPanel">
+                <div class="row g-2 align-items-end">
+                    <div class="col-12 col-sm-5">
+                        <label class="form-label small fw-semibold mb-1">Food Type</label>
+                        <select name="food_type" class="form-select form-select-sm">
+                            <option value="">All Food Types</option>
+                            {% for value, label in food_type_choices %}
+                                <option value="{{ value }}" {% if food_type_filter == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-5">
+                        <label class="form-label small fw-semibold mb-1">Search Radius</label>
+                        <select name="radius" class="form-select form-select-sm">
+                            {% for km in radius_options %}
+                                <option value="{{ km }}" {% if selected_radius == km %}selected{% endif %}>Within {{ km }} km</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-2 d-grid">
+                        <button type="submit" class="btn btn-brand btn-sm">Apply</button>
+                    </div>
+                </div>
             </div>
         </form>
     </div>
 
+    <!-- Nearby Food Cards (nearest first) -->
+    {% if nearby_items %}
+        <div class="d-grid gap-3 mb-4">
+            {% for row in nearby_items %}
+                {% with item=row.listing %}
+                <div class="card border-0 shadow-sm p-3 bg-white">
+                    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+                        <div class="d-flex align-items-start align-items-sm-center gap-3 min-width-0">
+                            {% listing_image_url item as item_img %}
+                            {% if item_img %}
+                                <img src="{{ item_img }}" alt="{{ item.food_name }}" class="ngo-food-thumb">
+                            {% else %}
+                                <div class="food-photo-placeholder ngo-food-placeholder">
+                                    <i class="bi {{ item.food_type|food_type_icon }} fs-3"></i>
+                                </div>
+                            {% endif %}
+
+                            <div class="min-width-0">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <h5 class="fw-bold mb-0">{{ item.food_name }}</h5>
+                                    {% if item.is_urgent %}
+                                        <span class="badge bg-danger">Urgent</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-muted mb-1">
+                                    <i class="bi bi-people me-1"></i>{{ item.servings }} servings ({{ item.quantity_text }})
+                                </div>
+                                <div class="small text-muted mb-1">
+                                    <i class="bi bi-geo-alt me-1"></i>{{ item.address }}
+                                    <span class="ms-2 badge badge-available">{{ row.distance_km }} km away</span>
+                                </div>
+                                <div class="small text-danger fw-semibold">
+                                    <i class="bi bi-clock me-1"></i>Expires in: {{ item.time_left_label }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex-shrink-0 text-md-end">
+                            <form method="post" action="{% url 'ngo_claim_listing' item.id %}" onsubmit="return confirm('Claim this food donation now?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-brand px-4 w-100 w-md-auto">
+                                    Claim
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                {% endwith %}
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="card border-0 shadow-sm p-4 bg-white text-center text-muted mb-4">
+            No available food donations found within {{ selected_radius }} km right now. Try increasing the radius to 10 km.
+        </div>
+    {% endif %}
+
     <!-- Leaflet Map showing NGO pin + nearby food markers -->
-    <div class="card border-0 shadow-sm p-3 bg-white mb-4">
-        <div class="d-flex justify-content-between align-items-center mb-2">
+    <div class="card border-0 shadow-sm p-3 bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <h6 class="fw-bold mb-0"><i class="bi bi-map me-1 text-brand"></i>Nearby Food Map (within {{ selected_radius }} km)</h6>
             <small class="text-muted">{{ nearby_items|length }} listing(s) found &bull; Claim timeout: {{ claim_timeout_minutes }} min to collect</small>
         </div>
@@ -76,61 +151,8 @@
              data-lng="{{ profile.lng|default_if_none:'' }}"
              data-radius-km="{{ selected_radius }}"
              data-markers-script="nearby-markers-data"
-             style="height: 280px; border-radius: 10px;"></div>
+             style="height: 260px; border-radius: 10px;"></div>
     </div>
-
-    <!-- Nearby Food Cards (nearest first) -->
-    {% if nearby_items %}
-        <div class="row g-3">
-            {% for row in nearby_items %}
-                {% with item=row.listing %}
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm p-3 bg-white">
-                        <div class="row align-items-center g-3">
-                            <div class="col-4 col-sm-3 col-md-2">
-                                {% listing_image_url item as item_img %}
-                                {% if item_img %}
-                                    <img src="{{ item_img }}" alt="{{ item.food_name }}" class="food-photo-thumb">
-                                {% else %}
-                                    <div class="food-photo-placeholder" style="height: 96px;">
-                                        <i class="bi {{ item.food_type|food_type_icon }} fs-3"></i>
-                                    </div>
-                                {% endif %}
-                            </div>
-                            <div class="col-8 col-sm-9 col-md-7">
-                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                    <h5 class="fw-bold mb-0">{{ item.food_name }}</h5>
-                                    {% if item.is_urgent %}
-                                        <span class="badge bg-danger">Urgent</span>
-                                    {% endif %}
-                                    <span class="badge bg-light text-dark border">{{ item.food_type }}</span>
-                                    <span class="badge badge-available">{{ row.distance_km }} km away</span>
-                                </div>
-                                <div class="small text-muted d-flex flex-wrap gap-3">
-                                    <span><i class="bi bi-people me-1"></i>{{ item.servings }} servings ({{ item.quantity_text }})</span>
-                                    <span><i class="bi bi-geo-alt me-1"></i>{{ item.address }}</span>
-                                    <span class="text-danger fw-semibold"><i class="bi bi-clock me-1"></i>Expires in: {{ item.time_left_label }}</span>
-                                </div>
-                            </div>
-                            <div class="col-md-3 text-md-end">
-                                <form method="post" action="{% url 'ngo_claim_listing' item.id %}" onsubmit="return confirm('Claim this food donation now?');">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn btn-brand w-100">
-                                        Claim <i class="bi bi-check2-circle ms-1"></i>
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                {% endwith %}
-            {% endfor %}
-        </div>
-    {% else %}
-        <div class="card border-0 shadow-sm p-4 bg-white text-center text-muted">
-            No available food donations found within {{ selected_radius }} km right now. Try increasing the radius to 10 km.
-        </div>
-    {% endif %}
 
     {{ map_markers|json_script:"nearby-markers-data" }}
 {% endif %}

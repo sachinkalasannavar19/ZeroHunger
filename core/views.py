@@ -242,7 +242,7 @@ def dashboard_redirect(request):
         GET /dashboard/ -> redirects based on user role
     """
     if request.user.is_staff or request.user.is_superuser:
-        return redirect('/admin/')
+        return redirect('manage_food')
 
     if hasattr(request.user, 'profile'):
         if request.user.profile.role == 'donor':

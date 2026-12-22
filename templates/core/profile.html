@@ -1,5 +1,5 @@
 {# templates/core/profile.html #}
-{# Profile page for NGOs and Donors to update organization info, phone, address, and Leaflet map pin. #}
+{# Profile page (Screen 11): initials avatar, name, role pill, contact rows, Edit Profile button & collapsible form. #}
 {% extends 'layouts/app.html' %}
 {% load static %}
 
@@ -11,95 +11,137 @@
 {% endblock %}
 
 {% block page_content %}
-<div class="card border-0 shadow-sm p-4 bg-white">
-    <!-- Initials Avatar Header (Screen 11 style, no image upload) -->
-    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4 pb-3 border-bottom">
+<!-- Profile Summary Card (Screen 11) -->
+<div class="card border-0 shadow-sm p-4 bg-white mb-4">
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 pb-3 border-bottom">
         <div class="d-flex align-items-center gap-3">
-            <span class="avatar-initials" style="width: 64px; height: 64px; font-size: 1.5rem;">
+            <span class="avatar-initials" style="width: 68px; height: 68px; font-size: 1.6rem;">
                 {{ user.first_name|default:profile.organization_name|slice:":1"|upper }}
             </span>
             <div>
-                <h4 class="fw-bold mb-0">{{ user.first_name|default:profile.organization_name }}</h4>
-                <div class="text-muted small">{{ profile.organization_name }} &bull; {{ user.email }}</div>
-                <span class="badge bg-light text-dark border mt-1">{{ profile.get_role_display }}</span>
-                {% with avg=profile.average_rating count=profile.rating_count %}
-                    <span class="badge bg-warning-subtle text-dark border mt-1 ms-1">
-                        <i class="bi bi-star-fill text-warning me-1"></i>
-                        {% if avg is not None %}
-                            {{ avg }} / 5 ({{ count }} rating{{ count|pluralize }})
-                        {% else %}
-                            No ratings yet
-                        {% endif %}
-                    </span>
-                {% endwith %}
+                <h4 class="fw-bold mb-1">{{ user.first_name|default:profile.organization_name }}</h4>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="role-pill">{{ profile.get_role_display }}</span>
+                    {% with avg=profile.average_rating count=profile.rating_count %}
+                        <span class="badge bg-warning-subtle text-dark border">
+                            <i class="bi bi-star-fill text-warning me-1"></i>
+                            {% if avg is not None %}
+                                {{ avg }} / 5 ({{ count }} rating{{ count|pluralize }})
+                            {% else %}
+                                No ratings yet
+                            {% endif %}
+                        </span>
+                    {% endwith %}
+                </div>
             </div>
         </div>
         {% if profile.verified %}
-            <span class="badge badge-available px-3 py-2">Verified Account</span>
+            <span class="badge badge-available px-3 py-2 align-self-start align-self-sm-center">Verified Account</span>
         {% else %}
-            <span class="badge badge-claimed px-3 py-2">Verification Pending</span>
+            <span class="badge badge-claimed px-3 py-2 align-self-start align-self-sm-center">Verification Pending</span>
         {% endif %}
     </div>
 
-    <form method="post" novalidate>
-        {% csrf_token %}
-
-        {% if form.non_field_errors %}
-            <div class="alert alert-danger">{{ form.non_field_errors }}</div>
-        {% endif %}
-
-        {{ form.lat }}
-        {{ form.lng }}
-
-        <div class="row g-4">
-            <div class="col-lg-5">
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Organization Name *</label>
-                    {{ form.organization_name }}
-                    {% for err in form.organization_name.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Phone Number *</label>
-                    {{ form.phone }}
-                    {% for err in form.phone.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Address *</label>
-                    {{ form.address }}
-                    {% for err in form.address.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-                </div>
-            </div>
-
-            <div class="col-lg-7">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <label class="form-label fw-semibold mb-0">Pin Your Location on Map *</label>
-                    <button type="button" id="use-gps-btn" class="btn btn-outline-brand btn-sm">
-                        <i class="bi bi-crosshair me-1"></i> Use my current location
-                    </button>
-                </div>
-
-                <div id="profile-map"
-                     data-sfc-map="picker"
-                     data-default-lat="{{ default_lat|default_if_none:'' }}"
-                     data-default-lng="{{ default_lng|default_if_none:'' }}"
-                     data-lat-input="id_lat"
-                     data-lng-input="id_lng"
-                     data-status-el="pin-status"
-                     data-warning-el="gps-warning"
-                     data-gps-btn="use-gps-btn"
-                     style="height: 300px; border-radius: 10px; border: 1px solid #d0d7d0;"></div>
-                <div id="pin-status" class="small text-muted mt-2">
-                    Click anywhere on the map to save your location pin.
-                </div>
-                <div id="gps-warning" class="alert alert-warning py-2 px-3 small mt-2 d-none"></div>
+    <div class="my-2">
+        <div class="profile-info-row">
+            <span class="profile-info-icon"><i class="bi bi-envelope"></i></span>
+            <div>
+                <div class="small text-muted">Email</div>
+                <div class="fw-medium">{{ user.email|default:"Not set" }}</div>
             </div>
         </div>
+        <div class="profile-info-row">
+            <span class="profile-info-icon"><i class="bi bi-telephone"></i></span>
+            <div>
+                <div class="small text-muted">Phone</div>
+                <div class="fw-medium">{{ profile.phone|default:"Not set" }}</div>
+            </div>
+        </div>
+        <div class="profile-info-row">
+            <span class="profile-info-icon"><i class="bi bi-geo-alt"></i></span>
+            <div>
+                <div class="small text-muted">Address</div>
+                <div class="fw-medium">{{ profile.address|default:"Not set" }}</div>
+            </div>
+        </div>
+    </div>
 
-        <hr class="my-4">
-        <button type="submit" class="btn btn-brand px-4">Save Profile &amp; Location</button>
-    </form>
+    <div class="pt-3">
+        <button type="button"
+                class="btn btn-outline-brand px-4"
+                data-bs-toggle="collapse"
+                data-bs-target="#profile-edit-section"
+                aria-expanded="{% if form.errors %}true{% else %}false{% endif %}"
+                aria-controls="profile-edit-section">
+            Edit Profile
+        </button>
+    </div>
+</div>
+
+<!-- Collapsible Edit Profile & Location Pin Form -->
+<div class="collapse {% if form.errors %}show{% endif %}" id="profile-edit-section">
+    <div class="card border-0 shadow-sm p-4 bg-white">
+        <h5 class="fw-bold mb-3">Update Profile &amp; Map Location</h5>
+        <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            {{ form.lat }}
+            {{ form.lng }}
+
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Organization Name *</label>
+                        {{ form.organization_name }}
+                        {% for err in form.organization_name.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Phone Number *</label>
+                        {{ form.phone }}
+                        {% for err in form.phone.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Address *</label>
+                        {{ form.address }}
+                        {% for err in form.address.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                    </div>
+                </div>
+
+                <div class="col-lg-7">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <label class="form-label fw-semibold mb-0">Pin Your Location on Map *</label>
+                        <button type="button" id="use-gps-btn" class="btn btn-outline-brand btn-sm">
+                            <i class="bi bi-crosshair me-1"></i> Use my current location
+                        </button>
+                    </div>
+
+                    <div id="profile-map"
+                         data-sfc-map="picker"
+                         data-default-lat="{{ default_lat|default_if_none:'' }}"
+                         data-default-lng="{{ default_lng|default_if_none:'' }}"
+                         data-lat-input="id_lat"
+                         data-lng-input="id_lng"
+                         data-status-el="pin-status"
+                         data-warning-el="gps-warning"
+                         data-gps-btn="use-gps-btn"
+                         style="height: 300px; border-radius: 10px; border: 1px solid #d0d7d0;"></div>
+                    <div id="pin-status" class="small text-muted mt-2">
+                        Click anywhere on the map to save your location pin.
+                    </div>
+                    <div id="gps-warning" class="alert alert-warning py-2 px-3 small mt-2 d-none"></div>
+                </div>
+            </div>
+
+            <hr class="my-4">
+            <button type="submit" class="btn btn-brand px-4">Save Profile &amp; Location</button>
+        </form>
+    </div>
 </div>
 {% endblock %}
 

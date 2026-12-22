@@ -9,16 +9,16 @@
    ========================================================================== */
 :root {
     /* Primary brand green used for buttons, highlights, and available badges */
-    --color-primary: #2E7D32;
+    --color-primary: #1F7A2E;
 
     /* Dark green used for the left sidebar and hover states */
-    --color-dark: #1B5E20;
+    --color-dark: #123D23;
 
     /* Warm gold accent used for UN SDG 2 highlights and callouts */
     --color-accent: #DDA63A;
 
-    /* Soft warm cream background for pages */
-    --color-background: #FFF8E7;
+    /* Crisp light neutral background matching the UI reference */
+    --color-background: #F5F7F5;
 
     /* Dark forest text colour for strong readability */
     --color-text: #1B2A1F;
@@ -38,10 +38,22 @@
    2. BASE TYPOGRAPHY & PAGE BACKGROUND
    ========================================================================== */
 body {
-    background-color: var(--color-background);
+    background-color: var(--color-background) !important;
     color: var(--color-text);
     font-family: var(--font-body);
     margin: 0;
+}
+
+.form-control,
+.form-select {
+    border-radius: 10px;
+    border-color: #dce2dc;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 0.2rem rgba(31, 122, 46, 0.15);
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -284,7 +296,7 @@ h1, h2, h3, h4, h5, h6 {
 .app-sidebar {
     width: 250px;
     min-height: 100vh;
-    background-color: var(--color-dark);
+    background: linear-gradient(180deg, #144427 0%, #0C2C19 100%);
     color: #ffffff;
     flex-shrink: 0;
 }
@@ -384,5 +396,170 @@ h1, h2, h3, h4, h5, h6 {
     align-items: center;
     justify-content: center;
     font-size: 1.5rem;
+    flex-shrink: 0;
+}
+
+/* ==========================================================================
+   6. PART 2 UI COMPONENTS (NGO Cards, 4-Step Tracker, Notifications, Profile)
+   ========================================================================== */
+/* Screen 7: NGO Available Food search & rounded food photo */
+.ngo-search-input-group .input-group-text {
+    background-color: #ffffff;
+    border-right: 0;
+    border-radius: 12px 0 0 12px;
+    color: #6c757d;
+}
+
+.ngo-search-input-group .form-control {
+    border-left: 0;
+    border-radius: 0 12px 12px 0;
+}
+
+.ngo-food-thumb {
+    width: 112px;
+    height: 92px;
+    object-fit: cover;
+    border-radius: 12px;
+    display: block;
+    flex-shrink: 0;
+}
+
+.ngo-food-placeholder {
+    width: 112px;
+    height: 92px;
+    border-radius: 12px;
+    flex-shrink: 0;
+}
+
+@media (max-width: 575.98px) {
+    .ngo-food-thumb,
+    .ngo-food-placeholder {
+        width: 84px;
+        height: 76px;
+    }
+}
+
+/* Screen 8: Horizontal 4-step Donation Tracker */
+.tracker-horizontal {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    position: relative;
+    gap: 0.25rem;
+}
+
+.tracker-step-node {
+    flex: 1 1 0;
+    text-align: center;
+    position: relative;
+    z-index: 1;
+    padding: 0 0.25rem;
+}
+
+.tracker-step-node:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: 21px;
+    left: 50%;
+    width: 100%;
+    height: 3px;
+    background-color: #dde3de;
+    z-index: -1;
+}
+
+.tracker-step-node.is-done:not(:last-child)::after {
+    background-color: var(--color-primary);
+}
+
+.tracker-step-label {
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: var(--color-text);
+}
+
+.tracker-step-time {
+    font-size: 0.75rem;
+    color: #6c757d;
+    line-height: 1.25;
+}
+
+@media (max-width: 575.98px) {
+    .tracker-step-circle {
+        width: 36px;
+        height: 36px;
+        font-size: 1rem;
+    }
+
+    .tracker-step-node:not(:last-child)::after {
+        top: 17px;
+    }
+
+    .tracker-step-label {
+        font-size: 0.75rem;
+    }
+
+    .tracker-step-time {
+        font-size: 0.68rem;
+    }
+}
+
+/* Screen 9: Notifications list card */
+.notif-item {
+    padding: 0.95rem 1.25rem;
+    border-bottom: 1px solid rgba(27, 42, 31, 0.08);
+    transition: background-color 0.15s ease;
+}
+
+.notif-item:last-child {
+    border-bottom: 0;
+}
+
+.notif-item-unread {
+    background-color: rgba(46, 125, 50, 0.06);
+}
+
+.notif-icon-circle {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+/* Screen 11: Profile summary rows & role pill */
+.role-pill {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    background-color: rgba(46, 125, 50, 0.12);
+    color: var(--color-dark);
+    font-weight: 600;
+    font-size: 0.8rem;
+}
+
+.profile-info-row {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid rgba(27, 42, 31, 0.07);
+}
+
+.profile-info-row:last-child {
+    border-bottom: 0;
+}
+
+.profile-info-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background-color: #f3f6f3;
+    color: var(--color-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
 }

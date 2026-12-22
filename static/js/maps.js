@@ -112,6 +112,9 @@
         document.addEventListener('shown.bs.modal', function () {
             scheduleInvalidate(map);
         });
+        document.addEventListener('shown.bs.collapse', function () {
+            scheduleInvalidate(map);
+        });
 
         if (mode === 'picker') {
             setupPickerMode(map, container);

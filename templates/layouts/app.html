@@ -1,6 +1,7 @@
 {# templates/layouts/app.html #}
 {# Logged-in app layout with dark green left sidebar, top bar (title, bell, initials avatar), and mobile drawer. #}
 {% extends 'base.html' %}
+{% load static %}
 
 {% block content %}
 <div class="app-shell">
@@ -8,7 +9,7 @@
     <!-- Desktop Dark-Green Left Sidebar -->
     <aside class="app-sidebar d-none d-lg-flex flex-column p-3">
         <a href="{% url 'dashboard_redirect' %}" class="text-white text-decoration-none d-flex align-items-center gap-2 mb-4 px-2">
-            <i class="bi bi-basket2-fill fs-4" style="color: var(--color-accent);"></i>
+            <img src="{% static 'img/logo.svg' %}" alt="Surplus Food Connect logo" width="32" height="32" class="flex-shrink-0">
             <span class="fw-bold fs-6">Surplus Food Connect</span>
         </a>
 
@@ -59,18 +60,18 @@
             </li>
             {% if user.is_staff or user.is_superuser %}
                 <li class="nav-item">
-                    <a class="nav-link d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_ngos' %}active{% endif %}" href="{% url 'manage_ngos' %}">
-                        <span><i class="bi bi-shield-check me-2"></i> Admin</span>
-                        {% if pending_ngos_count %}
-                            <span class="badge bg-warning text-dark rounded-pill">{{ pending_ngos_count }}</span>
+                    <a class="nav-link d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_food' %}active{% endif %}" href="{% url 'manage_food' %}">
+                        <span><i class="bi bi-clipboard-check me-2"></i> ZeroHunger</span>
+                        {% if pending_food_count %}
+                            <span class="badge bg-warning text-dark rounded-pill">{{ pending_food_count }}</span>
                         {% endif %}
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_food' %}active{% endif %}" href="{% url 'manage_food' %}">
-                        <span><i class="bi bi-clipboard-check me-2"></i> Food Reviews</span>
-                        {% if pending_food_count %}
-                            <span class="badge bg-warning text-dark rounded-pill">{{ pending_food_count }}</span>
+                    <a class="nav-link d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_ngos' %}active{% endif %}" href="{% url 'manage_ngos' %}">
+                        <span><i class="bi bi-shield-check me-2"></i> NGO Approvals</span>
+                        {% if pending_ngos_count %}
+                            <span class="badge bg-warning text-dark rounded-pill">{{ pending_ngos_count }}</span>
                         {% endif %}
                     </a>
                 </li>
@@ -90,7 +91,7 @@
     <div class="offcanvas offcanvas-start bg-brand-dark text-white" tabindex="-1" id="mobileSidebar">
         <div class="offcanvas-header border-bottom border-white border-opacity-10">
             <div class="d-flex align-items-center gap-2">
-                <i class="bi bi-basket2-fill fs-5" style="color: var(--color-accent);"></i>
+                <img src="{% static 'img/logo.svg' %}" alt="Surplus Food Connect logo" width="28" height="28" class="flex-shrink-0">
                 <h5 class="offcanvas-title text-white mb-0">Surplus Food Connect</h5>
             </div>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
@@ -110,18 +111,18 @@
                 <li class="nav-item"><a class="nav-link text-white {% if request.resolver_match.url_name == 'profile' %}active{% endif %}" href="{% url 'profile' %}"><i class="bi bi-person me-2"></i> Profile</a></li>
                 {% if user.is_staff or user.is_superuser %}
                     <li class="nav-item">
-                        <a class="nav-link text-white d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_ngos' %}active{% endif %}" href="{% url 'manage_ngos' %}">
-                            <span><i class="bi bi-shield-check me-2"></i> Admin</span>
-                            {% if pending_ngos_count %}
-                                <span class="badge bg-warning text-dark rounded-pill">{{ pending_ngos_count }}</span>
+                        <a class="nav-link text-white d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_food' %}active{% endif %}" href="{% url 'manage_food' %}">
+                            <span><i class="bi bi-clipboard-check me-2"></i> ZeroHunger</span>
+                            {% if pending_food_count %}
+                                <span class="badge bg-warning text-dark rounded-pill">{{ pending_food_count }}</span>
                             {% endif %}
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_food' %}active{% endif %}" href="{% url 'manage_food' %}">
-                            <span><i class="bi bi-clipboard-check me-2"></i> Food Reviews</span>
-                            {% if pending_food_count %}
-                                <span class="badge bg-warning text-dark rounded-pill">{{ pending_food_count }}</span>
+                        <a class="nav-link text-white d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_ngos' %}active{% endif %}" href="{% url 'manage_ngos' %}">
+                            <span><i class="bi bi-shield-check me-2"></i> NGO Approvals</span>
+                            {% if pending_ngos_count %}
+                                <span class="badge bg-warning text-dark rounded-pill">{{ pending_ngos_count }}</span>
                             {% endif %}
                         </a>
                     </li>
@@ -161,12 +162,17 @@
 
                 <!-- Initials Avatar (no image upload) -->
                 <div class="d-flex align-items-center gap-2">
-                    <span class="avatar-initials">
-                        {{ user.first_name|default:user.username|slice:":1"|upper }}
-                    </span>
-                    <span class="d-none d-sm-inline small fw-semibold">
-                        {{ user.first_name|default:user.username }}
-                    </span>
+                    {% if user.is_staff or user.is_superuser %}
+                        <span class="avatar-initials">Z</span>
+                        <span class="d-none d-sm-inline small fw-semibold">ZeroHunger</span>
+                    {% else %}
+                        <span class="avatar-initials">
+                            {{ user.first_name|default:user.username|slice:":1"|upper }}
+                        </span>
+                        <span class="d-none d-sm-inline small fw-semibold">
+                            {{ user.first_name|default:user.username }}
+                        </span>
+                    {% endif %}
                 </div>
             </div>
         </header>
