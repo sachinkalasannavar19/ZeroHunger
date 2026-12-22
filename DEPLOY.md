@@ -1,82 +1,73 @@
-# Deploying Surplus Food Connect (ZeroHunger)
+# Deploying Surplus Food Connect (ZeroHunger) on PythonAnywhere
 
-Netlify only hosts static websites, so this **Django + MySQL** project is configured for **PythonAnywhere** (best free option with built-in MySQL + persistent uploaded food photos) and **Render** (best one-click GitHub auto-deploy).
+This guide deploys **Surplus Food Connect** on PythonAnywhere's free Beginner plan using **SQLite** (no paid database upgrade required) and persistent storage for uploaded food photos.
 
 ---
 
-## Option 1: PythonAnywhere (Recommended — Free MySQL + Persistent Media)
-
-1. Create a free account at <https://www.pythonanywhere.com> and open a **Bash console**.
-2. Clone your repository and create a virtual environment:
+## Step 1: Clone the Repository & Create Virtualenv
+1. Log in to <https://www.pythonanywhere.com> and open a **Bash** console.
+2. Check your Python version (`Django 6.0` requires Python `3.12` or newer):
+   ```bash
+   python3.12 --version
+   ```
+   *(If `python3.12` is not found, try `python3.13 --version` or `python3 --version`.)*
+3. Clone the repo and install dependencies:
    ```bash
    git clone https://github.com/sachinkalasannavar19/ZeroHunger.git
    cd ZeroHunger
-   python3 -m venv venv
+   python3.12 -m venv venv
    source venv/bin/activate
    pip install -r requirements.txt
    ```
-3. Choose your database (both work on the free plan; **SQLite** needs zero setup):
-   - **Easiest (Free, no database upgrade):** Use SQLite by setting `USE_SQLITE=True` in `.env` below.
-   - **Or Free MySQL:** In the **Databases** tab, use the **MySQL** section (PostgreSQL requires a paid upgrade), set a MySQL password, and create `yourusername$surplus_food_connect`.
-4. Create `~/ZeroHunger/.env` inside `~/ZeroHunger/.env` (if using SQLite, keep `USE_SQLITE=True` and omit the `DB_*` lines):
-   ```env
-   SECRET_KEY=replace-with-a-long-random-secret
-   DEBUG=False
-   ALLOWED_HOSTS=yourusername.pythonanywhere.com
-   CSRF_TRUSTED_ORIGINS=https://yourusername.pythonanywhere.com
-   USE_SQLITE=True
+
+## Step 2: Create `.env` on PythonAnywhere
+Create `~/ZeroHunger/.env` (replace `yourusername` with your PythonAnywhere username and set a strong `SECRET_KEY`):
+```bash
+cat > ~/ZeroHunger/.env << 'EOF'
+SECRET_KEY=change-this-to-a-long-random-secret-key
+DEBUG=False
+ALLOWED_HOSTS=yourusername.pythonanywhere.com
+CSRF_TRUSTED_ORIGINS=https://yourusername.pythonanywhere.com
+USE_SQLITE=True
+DEMO_QUICK_LOGIN=False
+EOF
+```
+
+## Step 3: Initialize Database, Static Files & Admin User
+Run inside `~/ZeroHunger` with `venv` activated:
+```bash
+python manage.py migrate
+python manage.py collectstatic --noinput
+python manage.py createsuperuser
+```
+
+## Step 4: Configure the Web App
+1. Open the **Web** tab on PythonAnywhere → **Add a new web app** → **Next** → **Manual configuration** → select **Python 3.12** (matching your `venv`).
+2. In **Code**:
+   - **Source code:** `/home/yourusername/ZeroHunger`
+   - **Working directory:** `/home/yourusername/ZeroHunger`
+3. In **Virtualenv**, enter:
+   ```text
+   /home/yourusername/ZeroHunger/venv
    ```
-5. Run migrations, collect static files, and create an admin account:
-   ```bash
-   python manage.py migrate
-   python manage.py collectstatic --noinput
-   python manage.py createsuperuser
+4. Click the **WSGI configuration file** link, delete its contents, and paste:
+   ```python
+   import os
+   import sys
+
+   path = '/home/yourusername/ZeroHunger'
+   if path not in sys.path:
+       sys.path.insert(0, path)
+
+   os.environ['DJANGO_SETTINGS_MODULE'] = 'config.settings'
+
+   from django.core.wsgi import get_wsgi_application
+   application = get_wsgi_application()
    ```
-6. In the **Web** tab:
-   - Add a **Manual configuration** Python web app.
-   - Set **Virtualenv** to `/home/yourusername/ZeroHunger/venv`.
-   - Set **WSGI configuration file** to load `config.wsgi`:
-     ```python
-     import os, sys
-     path = '/home/yourusername/ZeroHunger'
-     if path not in sys.path:
-         sys.path.insert(0, path)
-     os.environ['DJANGO_SETTINGS_MODULE'] = 'config.settings'
-     from django.core.wsgi import get_wsgi_application
-     application = get_wsgi_application()
-     ```
-   - Add **Static files** mappings:
-     - `/static/` -> `/home/yourusername/ZeroHunger/staticfiles`
-     - `/media/` -> `/home/yourusername/ZeroHunger/media`
-   - Click **Reload**.
+5. In **Static files**, add both mappings:
+   - URL: `/static/` → Directory: `/home/yourusername/ZeroHunger/staticfiles`
+   - URL: `/media/` → Directory: `/home/yourusername/ZeroHunger/media`
+6. Click the green **Reload yourusername.pythonanywhere.com** button at the top.
 
----
-
-## Option 2: Render (One-Click Blueprint from GitHub)
-
-1. Go to <https://dashboard.render.com> → **New +** → **Blueprint**.
-2. Connect your GitHub repository (`sachinkalasannavar19/ZeroHunger`).
-3. Render automatically reads `render.yaml`, installs dependencies, runs `collectstatic` and `migrate`, and starts `gunicorn`.
-4. Open the **Shell** tab on Render after deploy to create your admin user:
-   ```bash
-   python manage.py createsuperuser
-   ```
-
----
-
-## Option 3: Railway (Django + Managed MySQL)
-
-1. Go to <https://railway.com> → **New Project** → **Deploy from GitHub repo** → select `sachinkalasannavar19/ZeroHunger`.
-2. Click **+ New** → **Database** → **Add MySQL** in the same Railway project.
-3. Open your Django service's **Variables** tab and add:
-   - `SECRET_KEY` = any long random string
-   - `DEBUG` = `False`
-   - `USE_SQLITE` = `False`
-   - `DEMO_QUICK_LOGIN` = `False`
-   - Reference the MySQL variables from your MySQL service (or copy `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, `MYSQLPASSWORD` — `config/settings.py` reads them automatically).
-4. In **Settings** → **Networking**, click **Generate Domain** (`RAILWAY_PUBLIC_DOMAIN` is picked up automatically in `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`).
-5. Railway uses `railway.json` to run `migrate`, `collectstatic`, and `gunicorn` automatically.
-6. Create your admin user using the Railway CLI or service shell:
-   ```bash
-   python manage.py createsuperuser
-   ```
+## Step 5: Open Your Live Site
+Visit `https://yourusername.pythonanywhere.com`. To log in as **ZeroHunger Admin**, go to `/choose-role/` → **Admin Login** (or `/login/?next=/manage/food/`).

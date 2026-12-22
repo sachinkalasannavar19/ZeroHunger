@@ -32,13 +32,14 @@ ALLOWED_HOSTS = [host.strip() for host in raw_allowed_hosts.split(',') if host.s
 
 render_host = os.getenv('RENDER_EXTERNAL_HOSTNAME', '').strip()
 railway_host = os.getenv('RAILWAY_PUBLIC_DOMAIN', '').strip()
-for extra_host in (render_host, railway_host):
+pa_host = os.getenv('PYTHONANYWHERE_DOMAIN', '').strip() or os.getenv('PYTHONANYWHERE_SITE', '').strip()
+for extra_host in (render_host, railway_host, pa_host):
     if extra_host and extra_host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(extra_host)
 
 raw_csrf_origins = os.getenv('CSRF_TRUSTED_ORIGINS', '')
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in raw_csrf_origins.split(',') if origin.strip()]
-for extra_host in (render_host, railway_host):
+for extra_host in (render_host, railway_host, pa_host):
     if extra_host:
         origin = f"https://{extra_host}"
         if origin not in CSRF_TRUSTED_ORIGINS:
