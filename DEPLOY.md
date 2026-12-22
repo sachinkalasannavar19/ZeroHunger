@@ -15,19 +15,16 @@ Netlify only hosts static websites, so this **Django + MySQL** project is config
    source venv/bin/activate
    pip install -r requirements.txt
    ```
-3. In the **Databases** tab, set a MySQL password and create a database named `yourusername$surplus_food_connect`.
-4. Create `.env` inside `~/ZeroHunger/.env`:
+3. Choose your database (both work on the free plan; **SQLite** needs zero setup):
+   - **Easiest (Free, no database upgrade):** Use SQLite by setting `USE_SQLITE=True` in `.env` below.
+   - **Or Free MySQL:** In the **Databases** tab, use the **MySQL** section (PostgreSQL requires a paid upgrade), set a MySQL password, and create `yourusername$surplus_food_connect`.
+4. Create `~/ZeroHunger/.env` inside `~/ZeroHunger/.env` (if using SQLite, keep `USE_SQLITE=True` and omit the `DB_*` lines):
    ```env
    SECRET_KEY=replace-with-a-long-random-secret
    DEBUG=False
    ALLOWED_HOSTS=yourusername.pythonanywhere.com
    CSRF_TRUSTED_ORIGINS=https://yourusername.pythonanywhere.com
-   USE_SQLITE=False
-   DB_NAME=yourusername$surplus_food_connect
-   DB_USER=yourusername
-   DB_PASSWORD=your-mysql-password
-   DB_HOST=yourusername.mysql.pythonanywhere-services.com
-   DB_PORT=3306
+   USE_SQLITE=True
    ```
 5. Run migrations, collect static files, and create an admin account:
    ```bash
