@@ -12,3 +12,7 @@ python-dotenv>=1.0,<2.0
 
 # Pillow: Python imaging library required by Django's ImageField to validate and store uploaded food photos.
 Pillow>=10.0,<14.0
+
+# Gunicorn & WhiteNoise: production WSGI server and static file serving for Render / cloud deployment.
+gunicorn>=22.0,<24.0
+whitenoise>=6.6,<7.0
