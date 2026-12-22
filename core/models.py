@@ -40,7 +40,9 @@ FOOD_TYPE_CHOICES = [
 ]
 
 STATUS_CHOICES = [
+    ('pending_review', 'Pending Review'),
     ('available', 'Available'),
+    ('rejected', 'Rejected'),
     ('claimed', 'Claimed'),
     ('collected', 'Collected'),
     ('cancelled', 'Cancelled'),
@@ -149,8 +151,11 @@ class Listing(models.Model):
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
-        default='available',
+        default='pending_review',
     )
+    # Admin review note (required on rejection) and timestamp when reviewed.
+    review_note = models.TextField(blank=True, default='')
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     photo = models.ImageField(upload_to='listings/', null=True, blank=True)
     pickup_code = models.CharField(max_length=4, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -180,14 +185,14 @@ class Listing(models.Model):
 
     def display_status(self):
         """
-        Returns 'expired' if an available listing is past its expiry time;
+        Returns 'expired' if a pending_review or available listing is past its expiry time;
         otherwise returns the saved status.
 
         Example:
             >>> listing.display_status()
             'available'
         """
-        if self.status == 'available' and self.is_expired():
+        if self.status in ('pending_review', 'available') and self.is_expired():
             return 'expired'
         return self.status
 
@@ -217,22 +222,34 @@ class Listing(models.Model):
             return f"{hours}h left"
         return f"{hours}h {minutes}m left"
 
-    def can_modify(self, user):
+    def can_edit(self, user):
         """
-        Returns True only when the given user is the donor and the listing is still
-        available and not expired.
-
-        Example:
-            >>> listing.can_modify(listing.donor)
-            True
+        Donors can edit their own listing ONLY while it is pending_review and unexpired.
+        Once approved (available), they can only cancel it.
         """
         if user != self.donor:
             return False
-        if self.status != 'available':
+        if self.status != 'pending_review':
             return False
         if self.is_expired():
             return False
         return True
+
+    def can_cancel(self, user):
+        """
+        Donors can cancel their own listing while it is pending_review or available (and unexpired).
+        """
+        if user != self.donor:
+            return False
+        if self.status not in ('pending_review', 'available'):
+            return False
+        if self.is_expired():
+            return False
+        return True
+
+    def can_modify(self, user):
+        """Backwards-compatible alias for can_edit."""
+        return self.can_edit(user)
 
     def __str__(self):
         return f"{self.food_name} ({self.servings} servings) - {self.display_status()}"

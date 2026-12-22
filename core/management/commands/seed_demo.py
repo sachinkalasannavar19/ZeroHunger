@@ -117,7 +117,7 @@ class Command(BaseCommand):
                 ngos.append(user)
 
             now = timezone.now()
-            # 10 listings: 5 available, 2 claimed, 2 collected, 1 expired
+            # 12 listings: 5 available, 2 claimed, 2 collected, 1 expired, 2 pending_review
             listings_spec = [
                 # 5 available
                 (donors[0], 'Urgent Veg Biryani', 'Biryani/Pulao', '40 plates', 40, 'available', timedelta(minutes=45), 0.002, 0.001, ''),
@@ -133,6 +133,9 @@ class Command(BaseCommand):
                 (donors[3], 'Curd Rice & Pickle', 'Cooked Meals', '30 bowls', 30, 'collected', timedelta(hours=4), -0.004, -0.002, '9753'),
                 # 1 expired
                 (donors[4], 'Evening Samosa Batch', 'Snacks and Bakery', '25 pieces', 25, 'expired', timedelta(hours=-2), 0.001, 0.004, ''),
+                # 2 pending_review (waiting for admin approval in /manage/food/)
+                (donors[0], 'Fresh Masala Dosa', 'Breakfast Items', '20 plates', 20, 'pending_review', timedelta(hours=3), 0.002, 0.001, ''),
+                (donors[2], 'Mixed Fruit Platter', 'Fruits and Vegetables', '15 boxes', 15, 'pending_review', timedelta(hours=4), 0.005, -0.003, ''),
             ]
 
             created_listings = 0

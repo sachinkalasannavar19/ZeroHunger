@@ -9,46 +9,47 @@
 
 <!-- 1. HERO SECTION -->
 <section id="hero" class="hero-section">
-    <div class="container py-3 py-lg-4">
-        <div class="row align-items-center g-4">
+    <div class="container py-2 py-lg-4">
+        <div class="row align-items-center g-4 g-lg-5">
             <div class="col-lg-6">
-                <span class="badge rounded-pill mb-3 px-3 py-2" style="background-color: var(--color-accent); color: var(--color-text);">
-                    UN SDG 2: Zero Hunger
-                </span>
-                <h1 class="display-5 fw-bold mb-3">
-                    Turn Surplus Food into Someone's <span class="text-brand">Next Meal</span>
+                <h1 class="hero-heading fw-bold mb-3">
+                    Turn Surplus Food<br>
+                    into Someone's<br>
+                    <span class="text-brand">Next Meal</span>
                 </h1>
                 <p class="lead text-muted mb-4">
-                    A community platform connecting hotels, wedding halls, hostel messes, and restaurants
-                    with nearby verified NGOs to rescue surplus food before it goes to waste.
+                    A community platform to donate, share and distribute surplus food to nearby verified NGOs before it goes to waste.
                 </p>
                 <div class="d-flex flex-wrap gap-3">
                     <a href="{% url 'signup' %}?role=donor" class="btn btn-brand btn-lg fw-semibold px-4">
-                        <i class="bi bi-plus-circle me-2"></i> Donate Food
+                        <i class="bi bi-egg-fried me-2"></i>Donate Food
                     </a>
                     <a href="{% url 'signup' %}?role=ngo" class="btn btn-outline-brand btn-lg fw-semibold px-4">
-                        <i class="bi bi-search me-2"></i> Find Food
+                        <i class="bi bi-search me-2"></i>Find Food
                     </a>
                 </div>
             </div>
             <div class="col-lg-6">
                 {% hero_image_url as hero_img %}
-                <div class="hero-showcase-box d-flex align-items-center justify-content-center">
-                    {% if hero_img %}
-                        <img src="{{ hero_img }}" alt="Freshly prepared surplus meals ready to share">
-                    {% else %}
-                        <div class="p-4 p-md-5 text-center">
-                            <div class="d-flex justify-content-center gap-3 fs-1 mb-3" style="color: var(--color-accent);">
-                                <i class="bi bi-bowl-hot-fill"></i>
-                                <i class="bi bi-egg-fried"></i>
-                                <i class="bi bi-cup-hot-fill"></i>
+                <div class="hero-visual-wrap">
+                    <div class="hero-blob-bg" aria-hidden="true"></div>
+                    <div class="hero-showcase-box d-flex align-items-center justify-content-center">
+                        {% if hero_img %}
+                            <img src="{{ hero_img }}" alt="Freshly prepared surplus meals ready to share">
+                        {% else %}
+                            <div class="p-4 p-md-5 text-center">
+                                <div class="d-flex justify-content-center gap-3 fs-1 mb-3" style="color: var(--color-accent);">
+                                    <i class="bi bi-bowl-hot-fill"></i>
+                                    <i class="bi bi-egg-fried"></i>
+                                    <i class="bi bi-cup-hot-fill"></i>
+                                </div>
+                                <h4 class="text-white fw-bold mb-2">Fresh Meals, Zero Waste</h4>
+                                <p class="small text-white-50 mb-0">
+                                    Cooked meals, biryani, rice, and bakery items shared safely with nearby NGOs.
+                                </p>
                             </div>
-                            <h4 class="text-white fw-bold mb-2">Fresh Meals, Zero Waste</h4>
-                            <p class="small text-white-50 mb-0">
-                                Cooked meals, biryani, rice, and bakery items shared safely with nearby NGOs.
-                            </p>
-                        </div>
-                    {% endif %}
+                        {% endif %}
+                    </div>
                 </div>
             </div>
         </div>
@@ -56,28 +57,36 @@
 </section>
 
 <!-- 2. REAL COUNTERS STRIP (0 when database is empty, never fake numbers) -->
-<section class="counter-strip py-4">
+<section class="pb-4">
     <div class="container">
-        <div class="row text-center g-4">
-            <div class="col-md-4">
-                <div class="p-3">
-                    <i class="bi bi-egg-fried fs-2 text-brand"></i>
-                    <h2 class="fw-bold mb-0 mt-2">{{ meals_saved }}</h2>
-                    <p class="text-muted mb-0">Meals Saved (Collected Servings)</p>
+        <div class="stats-strip-card py-3 px-2 px-md-4">
+            <div class="row text-center g-3 align-items-center">
+                <div class="col-12 col-md-4 stats-strip-item">
+                    <div class="d-inline-flex align-items-center gap-3 py-1">
+                        <i class="bi bi-egg-fried fs-2 text-brand"></i>
+                        <div class="text-start">
+                            <div class="fs-3 fw-bold lh-1">{{ meals_saved }}</div>
+                            <small class="text-muted">Meals Shared</small>
+                        </div>
+                    </div>
                 </div>
-            </div>
-            <div class="col-md-4">
-                <div class="p-3">
-                    <i class="bi bi-shop fs-2 text-brand"></i>
-                    <h2 class="fw-bold mb-0 mt-2">{{ donor_count }}</h2>
-                    <p class="text-muted mb-0">Verified Food Donors</p>
+                <div class="col-12 col-md-4 stats-strip-item">
+                    <div class="d-inline-flex align-items-center gap-3 py-1">
+                        <i class="bi bi-shop fs-2 text-brand"></i>
+                        <div class="text-start">
+                            <div class="fs-3 fw-bold lh-1">{{ donor_count }}</div>
+                            <small class="text-muted">Donors</small>
+                        </div>
+                    </div>
                 </div>
-            </div>
-            <div class="col-md-4">
-                <div class="p-3">
-                    <i class="bi bi-people-fill fs-2 text-brand"></i>
-                    <h2 class="fw-bold mb-0 mt-2">{{ ngo_count }}</h2>
-                    <p class="text-muted mb-0">Verified NGO Partners</p>
+                <div class="col-12 col-md-4 stats-strip-item">
+                    <div class="d-inline-flex align-items-center gap-3 py-1">
+                        <i class="bi bi-people-fill fs-2 text-brand"></i>
+                        <div class="text-start">
+                            <div class="fs-3 fw-bold lh-1">{{ ngo_count }}</div>
+                            <small class="text-muted">NGO Partners</small>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

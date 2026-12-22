@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import reverse
 from .models import Claim, Listing, Notification, PendingNGO, Profile, Rating
-from .utils import haversine_distance_km, notify_user, set_profile_approval_status
+from .utils import haversine_distance_km, notify_user, review_food_listing, set_profile_approval_status
 
 
 # ==============================================================================
@@ -208,6 +208,42 @@ def delete_selected_listings(modeladmin, request, queryset):
     )
 
 
+@admin.action(description='Approve selected listings')
+def approve_selected_listings(modeladmin, request, queryset):
+    """
+    Approves checked pending_review listings via the shared review_food_listing helper.
+    """
+    approved_count = 0
+    for listing in queryset:
+        ok, _, _ = review_food_listing(listing.id, 'approve')
+        if ok:
+            approved_count += 1
+    modeladmin.message_user(
+        request,
+        f"Approved {approved_count} listing(s) and notified nearby NGOs.",
+    )
+
+
+@admin.action(description='Reject selected listings')
+def reject_selected_listings(modeladmin, request, queryset):
+    """
+    Rejects checked pending_review listings via the shared review_food_listing helper.
+    """
+    rejected_count = 0
+    for listing in queryset:
+        ok, _, _ = review_food_listing(
+            listing.id,
+            'reject',
+            reason='Rejected by admin via Django Admin.',
+        )
+        if ok:
+            rejected_count += 1
+    modeladmin.message_user(
+        request,
+        f"Rejected {rejected_count} listing(s) and notified donors.",
+    )
+
+
 @admin.register(Listing)
 class ListingAdmin(admin.ModelAdmin):
     list_display = (
@@ -217,12 +253,13 @@ class ListingAdmin(admin.ModelAdmin):
         'servings',
         'status',
         'expires_at',
+        'reviewed_at',
         'pickup_code',
         'created_at',
     )
     list_filter = ('status', 'food_type', 'created_at')
     search_fields = ('food_name', 'donor__username', 'address', 'pickup_code')
-    actions = [delete_selected_listings]
+    actions = [approve_selected_listings, reject_selected_listings, delete_selected_listings]
 
 
 # ==============================================================================

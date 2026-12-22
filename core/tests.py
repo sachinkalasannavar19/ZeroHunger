@@ -68,13 +68,12 @@ class ListingHelperTests(TestCase):
             expires_at=future_time,
         )
 
-        # Pickup code is empty until an NGO claims the listing.
+        # Pickup code is empty until an NGO claims the listing; new listings start in pending_review.
         self.assertEqual(listing.pickup_code, '')
-
-        # Unexpired available listing can be modified only by its donor.
         self.assertFalse(listing.is_expired())
-        self.assertEqual(listing.display_status(), 'available')
-        self.assertTrue(listing.can_modify(self.donor))
+        self.assertEqual(listing.display_status(), 'pending_review')
+        self.assertTrue(listing.can_edit(self.donor))
+        self.assertTrue(listing.can_cancel(self.donor))
         self.assertFalse(listing.can_modify(self.other_user))
 
         # Once expired, display_status shows 'expired' and donor cannot modify it.
@@ -294,6 +293,7 @@ class NgoFlowTests(TestCase):
             lat=15.3730,
             lng=76.0044,
             expires_at=future,
+            status='available',
         )
         # Far listing (~20 km away, outside 5 km default)
         self.far_listing = Listing.objects.create(
@@ -306,6 +306,7 @@ class NgoFlowTests(TestCase):
             lat=15.5500,
             lng=76.0044,
             expires_at=future,
+            status='available',
         )
 
     def test_unverified_and_no_location_ngo_see_no_listings(self):
@@ -435,9 +436,12 @@ class NotificationAndExpiryTests(TestCase):
 
     def test_new_listing_notifies_nearby_ngo_and_claim_notifies_donor(self):
         """
-        Posting notifies & emails only verified NGOs within 5 km.
+        Posting creates a pending_review listing without notifying NGOs yet.
+        Admin approval notifies & emails only verified NGOs within 5 km.
         Claiming notifies & emails the donor; opening /notifications/ marks them read.
         """
+        from .utils import review_food_listing
+
         self.client.login(username='donor5@example.com', password='Password123!')
         future_time = (timezone.localtime(timezone.now()) + timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M')
         self.client.post(
@@ -453,7 +457,12 @@ class NotificationAndExpiryTests(TestCase):
                 'lng': 76.0044,
             },
         )
-        # Only near_ngo gets notified and emailed
+        listing = Listing.objects.get(food_name='Idli Vada')
+        self.assertEqual(listing.status, 'pending_review')
+        self.assertEqual(Notification.objects.filter(user=self.near_ngo).count(), 0)
+
+        # Admin approves -> only near_ngo gets notified and emailed
+        review_food_listing(listing.id, 'approve')
         self.assertEqual(Notification.objects.filter(user=self.near_ngo).count(), 1)
         self.assertEqual(Notification.objects.filter(user=self.far_ngo).count(), 0)
         self.assertEqual(len(mail.outbox), 1)
@@ -466,12 +475,10 @@ class NotificationAndExpiryTests(TestCase):
         self.assertEqual(Notification.objects.filter(user=self.near_ngo, is_read=False).count(), 0)
 
         # Near NGO claims listing -> donor gets notification and email with NGO name & phone
-        listing = Listing.objects.get(food_name='Idli Vada')
         self.client.post(reverse('ngo_claim_listing', args=[listing.id]))
         donor_notes = Notification.objects.filter(user=self.donor)
-        self.assertEqual(donor_notes.count(), 1)
-        self.assertIn('Talakal Seva', donor_notes.first().message)
-        self.assertIn('8888822222', donor_notes.first().message)
+        self.assertTrue(donor_notes.filter(message__icontains='Talakal Seva').exists())
+        self.assertTrue(donor_notes.filter(message__icontains='8888822222').exists())
         self.assertEqual(len(mail.outbox), 2)
 
     @patch('core.utils.send_mail', side_effect=Exception('SMTP server unreachable'))
@@ -688,6 +695,7 @@ class PickupCode4DigitTests(TestCase):
             lat=15.3692,
             lng=76.0044,
             expires_at=timezone.now() + timedelta(hours=3),
+            status='available',
         )
         self.assertEqual(listing.pickup_code, '')
 
@@ -761,6 +769,7 @@ class UrgencySortingTests(TestCase):
             lat=15.3692,
             lng=76.0044,
             expires_at=timezone.now() + timedelta(hours=5),
+            status='available',
         )
         # Listing 2: expires in 30 minutes, 40 servings (urgent + higher score)
         urgent_listing = Listing.objects.create(
@@ -773,6 +782,7 @@ class UrgencySortingTests(TestCase):
             lat=15.3692,
             lng=76.0044,
             expires_at=timezone.now() + timedelta(minutes=30),
+            status='available',
         )
 
         self.assertFalse(later_listing.is_urgent())
@@ -888,22 +898,23 @@ class Phase8DemoPolishTests(TestCase):
         self.assertEqual(sum(1 for d in distances if 7.0 <= d <= 10.0), 2)
 
         demo_listings = Listing.objects.filter(donor__username__startswith='demo_')
-        self.assertEqual(demo_listings.count(), 10)
+        self.assertEqual(demo_listings.count(), 12)
         self.assertEqual(demo_listings.filter(status='available').count(), 5)
         self.assertEqual(demo_listings.filter(status='claimed').count(), 2)
         self.assertEqual(demo_listings.filter(status='collected').count(), 2)
         self.assertEqual(demo_listings.filter(status='expired').count(), 1)
+        self.assertEqual(demo_listings.filter(status='pending_review').count(), 2)
 
         # Running seed_demo twice creates zero duplicates
         call_command('seed_demo', stdout=StringIO())
         self.assertEqual(User.objects.filter(username__startswith='demo_').count(), 11)
-        self.assertEqual(Listing.objects.filter(donor__username__startswith='demo_').count(), 10)
+        self.assertEqual(Listing.objects.filter(donor__username__startswith='demo_').count(), 12)
 
         # --reset removes only demo_ accounts and preserves real_user
         call_command('seed_demo', '--reset', stdout=StringIO())
         self.assertTrue(User.objects.filter(username='real_owner@example.com').exists())
         self.assertEqual(User.objects.filter(username__startswith='demo_').count(), 11)
-        self.assertEqual(Listing.objects.filter(donor__username__startswith='demo_').count(), 10)
+        self.assertEqual(Listing.objects.filter(donor__username__startswith='demo_').count(), 12)
 
     def test_custom_500_template_and_cross_user_isolation(self):
         html = render_to_string('500.html')
@@ -1042,3 +1053,73 @@ class Phase8DemoPolishTests(TestCase):
         good_file = SimpleUploadedFile('meal.png', buf.getvalue(), content_type='image/png')
         good_form = ListingForm(data=base_data, files={'photo': good_file})
         self.assertTrue(good_form.is_valid(), good_form.errors)
+
+
+class FoodVerificationFlowTests(TestCase):
+    """
+    Tests for admin food verification flow (/manage/food/ and shared helper).
+    """
+
+    def setUp(self):
+        self.staff = User.objects.create_user(username='staff_food@example.com', password='p', is_staff=True)
+        self.donor = User.objects.create_user(username='donor_food@example.com', email='donor_food@example.com', password='p')
+        Profile.objects.create(user=self.donor, role='donor', organization_name='Hostel Mess', phone='9999', verified=True)
+
+        self.ngo = User.objects.create_user(username='ngo_food@example.com', email='ngo_food@example.com', password='p')
+        Profile.objects.create(
+            user=self.ngo, role='ngo', organization_name='Near NGO', phone='8888',
+            lat=15.3692, lng=76.0044, verified=True, approval_status='approved',
+        )
+
+        future = timezone.now() + timedelta(hours=3)
+        self.pending_listing = Listing.objects.create(
+            donor=self.donor, food_name='Pending Pulao', food_type='Biryani/Pulao',
+            quantity_text='20 plates', servings=20, address='Talakal',
+            lat=15.3692, lng=76.0044, expires_at=future,
+        )
+        self.rejected_listing = Listing.objects.create(
+            donor=self.donor, food_name='Rejected Soup', food_type='Cooked Meals',
+            quantity_text='10 bowls', servings=10, address='Talakal',
+            lat=15.3692, lng=76.0044, expires_at=future, status='rejected', review_note='Too old',
+        )
+
+    def test_ngos_cannot_see_pending_or_rejected_and_non_staff_blocked(self):
+        self.client.login(username='ngo_food@example.com', password='p')
+        ngo_resp = self.client.get(reverse('ngo_dashboard'))
+        self.assertNotContains(ngo_resp, 'Pending Pulao')
+        self.assertNotContains(ngo_resp, 'Rejected Soup')
+
+        # Non-staff cannot open or POST to /manage/food/
+        self.assertEqual(self.client.get(reverse('manage_food')).status_code, 302)
+        self.client.post(reverse('manage_food'), {'listing_id': self.pending_listing.id, 'action': 'approve'})
+        self.pending_listing.refresh_from_db()
+        self.assertEqual(self.pending_listing.status, 'pending_review')
+
+    def test_staff_approve_notifies_ngo_and_double_approval_does_nothing(self):
+        self.client.login(username='staff_food@example.com', password='p')
+        self.client.post(reverse('manage_food'), {'listing_id': self.pending_listing.id, 'action': 'approve'})
+        self.pending_listing.refresh_from_db()
+        self.assertEqual(self.pending_listing.status, 'available')
+        self.assertIsNotNone(self.pending_listing.reviewed_at)
+        self.assertEqual(Notification.objects.filter(user=self.ngo).count(), 1)
+
+        # Double approval does nothing and sends no duplicate notification
+        self.client.post(reverse('manage_food'), {'listing_id': self.pending_listing.id, 'action': 'approve'})
+        self.assertEqual(Notification.objects.filter(user=self.ngo).count(), 1)
+
+        # NGO now sees the approved listing
+        self.client.login(username='ngo_food@example.com', password='p')
+        self.assertContains(self.client.get(reverse('ngo_dashboard')), 'Pending Pulao')
+
+    def test_staff_reject_notifies_donor_with_reason(self):
+        self.client.login(username='staff_food@example.com', password='p')
+        self.client.post(
+            reverse('manage_food'),
+            {'listing_id': self.pending_listing.id, 'action': 'reject', 'review_note': 'Incomplete address'},
+        )
+        self.pending_listing.refresh_from_db()
+        self.assertEqual(self.pending_listing.status, 'rejected')
+        self.assertEqual(self.pending_listing.review_note, 'Incomplete address')
+        self.assertTrue(
+            Notification.objects.filter(user=self.donor, message__icontains='Incomplete address').exists()
+        )

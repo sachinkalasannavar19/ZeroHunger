@@ -13,12 +13,16 @@
 {% block page_content %}
 {% with status_now=listing.display_status %}
 
-<!-- 1. 3-STEP TRACKER: POSTED -> CLAIMED -> COLLECTED -->
+<!-- 1. 4-STEP TRACKER: POSTED -> APPROVED -> CLAIMED -> COLLECTED -->
 <div class="card border-0 shadow-sm p-4 bg-white mb-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h5 class="fw-bold mb-0">Donation Tracking</h5>
-        {% if status_now == 'available' %}
-            <span class="badge badge-available px-3 py-2">Available</span>
+        {% if status_now == 'pending_review' %}
+            <span class="badge badge-pending px-3 py-2">Pending review</span>
+        {% elif status_now == 'available' %}
+            <span class="badge badge-available px-3 py-2">Approved / Available</span>
+        {% elif status_now == 'rejected' %}
+            <span class="badge badge-rejected px-3 py-2">Rejected</span>
         {% elif status_now == 'claimed' %}
             <span class="badge badge-claimed px-3 py-2">Claimed</span>
         {% elif status_now == 'collected' %}
@@ -30,9 +34,15 @@
         {% endif %}
     </div>
 
+    {% if status_now == 'rejected' and listing.review_note %}
+        <div class="alert alert-danger py-2 px-3 small mb-3">
+            <strong>Rejection reason:</strong> {{ listing.review_note }}
+        </div>
+    {% endif %}
+
     <div class="row text-center g-3">
         <!-- Step 1: Posted -->
-        <div class="col-4">
+        <div class="col-6 col-md-3">
             <div class="p-2 p-md-3 rounded border border-success bg-light h-100">
                 <div class="tracker-step-circle tracker-step-done">
                     <i class="bi bi-check-lg"></i>
@@ -42,13 +52,30 @@
             </div>
         </div>
 
-        <!-- Step 2: Claimed -->
-        <div class="col-4">
+        <!-- Step 2: Approved -->
+        <div class="col-6 col-md-3">
+            <div class="p-2 p-md-3 rounded border h-100 {% if listing.reviewed_at and listing.status != 'rejected' %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
+                <div class="tracker-step-circle {% if listing.reviewed_at and listing.status != 'rejected' %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
+                    <i class="bi {% if listing.reviewed_at and listing.status != 'rejected' %}bi-check-lg{% else %}bi-shield-check{% endif %}"></i>
+                </div>
+                <div class="fw-bold small">2. Approved</div>
+                {% if listing.reviewed_at and listing.status != 'rejected' %}
+                    <small class="text-muted d-none d-sm-block">{{ listing.reviewed_at|date:"d M Y, h:i A" }}</small>
+                {% elif listing.status == 'rejected' %}
+                    <small class="text-danger d-none d-sm-block">Rejected</small>
+                {% else %}
+                    <small class="text-muted d-none d-sm-block">Waiting for admin</small>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Step 3: Claimed -->
+        <div class="col-6 col-md-3">
             <div class="p-2 p-md-3 rounded border h-100 {% if claim %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
                 <div class="tracker-step-circle {% if claim %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
                     <i class="bi {% if claim %}bi-check-lg{% else %}bi-hand-thumbs-up{% endif %}"></i>
                 </div>
-                <div class="fw-bold small">2. Claimed</div>
+                <div class="fw-bold small">3. Claimed</div>
                 {% if claim %}
                     <small class="text-muted d-none d-sm-block">{{ claim.claimed_at|date:"d M Y, h:i A" }}</small>
                 {% else %}
@@ -57,13 +84,13 @@
             </div>
         </div>
 
-        <!-- Step 3: Collected -->
-        <div class="col-4">
+        <!-- Step 4: Collected -->
+        <div class="col-6 col-md-3">
             <div class="p-2 p-md-3 rounded border h-100 {% if claim and claim.collected_at %}border-success bg-light{% else %}border-secondary-subtle{% endif %}">
                 <div class="tracker-step-circle {% if claim and claim.collected_at %}tracker-step-done{% else %}tracker-step-pending{% endif %}">
                     <i class="bi {% if claim and claim.collected_at %}bi-check-lg{% else %}bi-bag-check{% endif %}"></i>
                 </div>
-                <div class="fw-bold small">3. Collected</div>
+                <div class="fw-bold small">4. Collected</div>
                 {% if claim and claim.collected_at %}
                     <small class="text-muted d-none d-sm-block">{{ claim.collected_at|date:"d M Y, h:i A" }}</small>
                 {% else %}
@@ -168,8 +195,10 @@
 
             <div class="d-flex flex-wrap gap-2 mt-auto">
                 <a href="{% url 'donor_my_listings' %}" class="btn btn-outline-secondary btn-sm">Back to My Donations</a>
-                {% if can_modify %}
+                {% if can_edit %}
                     <a href="{% url 'donor_edit_listing' listing.id %}" class="btn btn-brand btn-sm">Edit Listing</a>
+                {% endif %}
+                {% if can_cancel %}
                     <form method="post" action="{% url 'donor_cancel_listing' listing.id %}" class="d-inline" onsubmit="return confirm('Cancel this listing?');">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-outline-danger btn-sm">Cancel Listing</button>

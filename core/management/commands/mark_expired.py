@@ -22,8 +22,9 @@ class Command(BaseCommand):
             Marked 2 listing(s) as expired.
         """
         now = timezone.now()
+        # Expire both pending_review and available listings whose expiry time passed.
         updated_count = Listing.objects.filter(
-            status='available',
+            status__in=['pending_review', 'available'],
             expires_at__lte=now,
         ).update(status='expired')
 

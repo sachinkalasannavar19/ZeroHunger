@@ -11,7 +11,9 @@
     <!-- Status Filter Pills -->
     <div class="d-flex flex-wrap gap-2">
         <a href="{% url 'donor_my_listings' %}?status=all" class="btn btn-sm {% if status_filter == 'all' %}btn-brand{% else %}btn-outline-secondary{% endif %}">All</a>
-        <a href="{% url 'donor_my_listings' %}?status=available" class="btn btn-sm {% if status_filter == 'available' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Available</a>
+        <a href="{% url 'donor_my_listings' %}?status=pending_review" class="btn btn-sm {% if status_filter == 'pending_review' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Pending Review</a>
+        <a href="{% url 'donor_my_listings' %}?status=available" class="btn btn-sm {% if status_filter == 'available' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Approved / Available</a>
+        <a href="{% url 'donor_my_listings' %}?status=rejected" class="btn btn-sm {% if status_filter == 'rejected' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Rejected</a>
         <a href="{% url 'donor_my_listings' %}?status=claimed" class="btn btn-sm {% if status_filter == 'claimed' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Claimed</a>
         <a href="{% url 'donor_my_listings' %}?status=collected" class="btn btn-sm {% if status_filter == 'collected' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Collected</a>
         <a href="{% url 'donor_my_listings' %}?status=expired" class="btn btn-sm {% if status_filter == 'expired' %}btn-brand{% else %}btn-outline-secondary{% endif %}">Expired</a>
@@ -61,8 +63,15 @@
                             <td>{{ item.quantity_text }}</td>
                             <td>{{ item.servings }}</td>
                             <td>
-                                {% if status_now == 'available' %}
-                                    <span class="badge badge-available">Available</span>
+                                {% if status_now == 'pending_review' %}
+                                    <span class="badge badge-pending">Pending review</span>
+                                {% elif status_now == 'available' %}
+                                    <span class="badge badge-available">Approved / Available</span>
+                                {% elif status_now == 'rejected' %}
+                                    <span class="badge badge-rejected">Rejected</span>
+                                    {% if item.review_note %}
+                                        <div class="small text-danger mt-1">{{ item.review_note }}</div>
+                                    {% endif %}
                                 {% elif status_now == 'claimed' %}
                                     <span class="badge badge-claimed">Claimed</span>
                                 {% elif status_now == 'collected' %}
@@ -77,8 +86,10 @@
                             <td class="text-end">
                                 <div class="d-inline-flex gap-1">
                                     <a href="{% url 'donor_listing_detail' item.id %}" class="btn btn-outline-brand btn-sm">View</a>
-                                    {% if row.can_modify %}
+                                    {% if row.can_edit %}
                                         <a href="{% url 'donor_edit_listing' item.id %}" class="btn btn-outline-secondary btn-sm">Edit</a>
+                                    {% endif %}
+                                    {% if row.can_cancel %}
                                         <form method="post" action="{% url 'donor_cancel_listing' item.id %}" class="d-inline" onsubmit="return confirm('Cancel this listing?');">
                                             {% csrf_token %}
                                             <button type="submit" class="btn btn-outline-danger btn-sm">Cancel</button>

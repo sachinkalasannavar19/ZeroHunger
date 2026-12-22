@@ -61,9 +61,9 @@
                             {% if ngo.approval_status == 'approved' %}
                                 <span class="badge badge-available">Approved</span>
                             {% elif ngo.approval_status == 'rejected' %}
-                                <span class="badge badge-expired">Rejected</span>
+                                <span class="badge badge-rejected">Rejected</span>
                             {% else %}
-                                <span class="badge badge-claimed">Pending</span>
+                                <span class="badge badge-pending">Pending</span>
                             {% endif %}
                         </div>
                         <ul class="list-unstyled small text-muted mb-0 d-grid gap-1">

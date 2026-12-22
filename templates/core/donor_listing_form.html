@@ -5,6 +5,7 @@
 
 {% block title %}{% if is_edit %}Edit Food Donation{% else %}Add Food Donation{% endif %} — Surplus Food Connect{% endblock %}
 {% block page_title %}{% if is_edit %}Edit Food Donation{% else %}Add Food Donation{% endif %}{% endblock %}
+{% block page_subtitle %}<small class="text-muted d-none d-sm-block">Provide details about the surplus food.</small>{% endblock %}
 
 {% block extra_css %}
 <!-- Leaflet CSS from CDN -->
@@ -13,8 +14,8 @@
 
 {% block page_content %}
 <div class="card border-0 shadow-sm p-4 bg-white">
-    <h4 class="fw-bold mb-1">{% if is_edit %}Update Surplus Food Details{% else %}Post Surplus Food{% endif %}</h4>
-    <p class="text-muted small mb-4">Provide details about the surplus food and click the map to pin the pickup spot.</p>
+    <h4 class="fw-bold mb-1">{% if is_edit %}Update Surplus Food Details{% else %}Add Food Donation{% endif %}</h4>
+    <p class="text-muted small mb-4">Provide details about the surplus food and pin the pickup location on the map.</p>
 
     <form method="post" enctype="multipart/form-data" novalidate>
         {% csrf_token %}
@@ -63,68 +64,77 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Pickup Address *</label>
+                    <label class="form-label fw-semibold">Pickup Location *</label>
                     {{ form.address }}
                     {% for err in form.address.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
                 </div>
 
-                <div class="mb-3">
+                <div class="mb-0">
                     <label class="form-label fw-semibold">Description (Optional)</label>
                     {{ form.description }}
                     {% for err in form.description.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
                 </div>
+            </div>
 
-                <div class="mb-3">
+            <!-- Right Column: Photo Upload Box + Leaflet Map Pin Picker -->
+            <div class="col-lg-6 d-flex flex-column gap-3">
+                <div>
                     <label class="form-label fw-semibold">Food Photo (Optional)</label>
-                    {{ form.photo }}
-                    <div class="form-text">JPG or PNG, under 2 MB. If left blank, a default image for the food type is shown.</div>
-                    {% for err in form.photo.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-                    <div id="photo-preview-wrap" class="mt-2 {% if not form.instance.photo %}d-none{% endif %}">
+                    <label for="id_photo" class="upload-dropzone d-block">
+                        <i class="bi bi-camera fs-2 text-muted d-block mb-1"></i>
+                        <span class="fw-semibold d-block">Upload Food Image</span>
+                        <span class="small text-muted">JPG or PNG, under 2 MB. Click to choose a file.</span>
+                    </label>
+                    <div class="d-none">{{ form.photo }}</div>
+                    {% for err in form.photo.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+
+                    <div id="photo-preview-wrap" class="mt-2 position-relative d-inline-block {% if not form.instance.photo %}d-none{% endif %}">
                         <img id="photo-preview-img"
                              src="{% if form.instance.photo %}{{ form.instance.photo.url }}{% endif %}"
                              alt="Food photo preview"
-                             class="rounded border"
+                             class="rounded-3 border"
                              style="max-height: 120px; object-fit: cover;">
                     </div>
                 </div>
-            </div>
 
-            <!-- Right Column: Leaflet Map Pin Picker -->
-            <div class="col-lg-6">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <label class="form-label fw-semibold mb-0">Pickup Location Pin *</label>
-                    <button type="button" id="use-gps-btn" class="btn btn-outline-brand btn-sm">
-                        <i class="bi bi-crosshair me-1"></i> Use my current location
-                    </button>
+                <div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <label class="form-label fw-semibold mb-0">Pickup Location Pin *</label>
+                        <button type="button" id="use-gps-btn" class="btn btn-outline-brand btn-sm">
+                            <i class="bi bi-crosshair me-1"></i> Use my current location
+                        </button>
+                    </div>
+
+                    <!-- Map Container -->
+                    <div id="pickup-map"
+                         data-sfc-map="picker"
+                         data-default-lat="{{ default_lat|default_if_none:'' }}"
+                         data-default-lng="{{ default_lng|default_if_none:'' }}"
+                         data-lat-input="id_lat"
+                         data-lng-input="id_lng"
+                         data-status-el="pin-status"
+                         data-warning-el="gps-warning"
+                         data-gps-btn="use-gps-btn"
+                         style="height: 250px; border-radius: 12px; border: 1px solid #d0d7d0;"></div>
+
+                    <div id="pin-status" class="small text-muted mt-2">
+                        Click anywhere on the map to drop a pickup pin.
+                    </div>
+                    <div id="gps-warning" class="alert alert-warning py-2 px-3 small mt-2 d-none"></div>
                 </div>
-
-                <!-- Map Container -->
-                <div id="pickup-map"
-                     data-sfc-map="picker"
-                     data-default-lat="{{ default_lat|default_if_none:'' }}"
-                     data-default-lng="{{ default_lng|default_if_none:'' }}"
-                     data-lat-input="id_lat"
-                     data-lng-input="id_lng"
-                     data-status-el="pin-status"
-                     data-warning-el="gps-warning"
-                     data-gps-btn="use-gps-btn"
-                     style="height: 320px; border-radius: 10px; border: 1px solid #d0d7d0;"></div>
-
-                <div id="pin-status" class="small text-muted mt-2">
-                    Click anywhere on the map to drop a pickup pin.
-                </div>
-                <div id="gps-warning" class="alert alert-warning py-2 px-3 small mt-2 d-none"></div>
             </div>
         </div>
 
         <hr class="my-4">
 
-        <div class="d-flex gap-2">
-            <button type="submit" class="btn btn-brand px-4">
-                {% if is_edit %}Save Changes{% else %}Post Donation{% endif %}
-            </button>
-            <a href="{% url 'donor_my_listings' %}" class="btn btn-outline-secondary">Cancel</a>
-        </div>
+        <button type="submit" class="btn btn-brand btn-lg w-100 fw-semibold">
+            {% if is_edit %}Save Changes{% else %}Post Donation{% endif %}
+        </button>
+        {% if is_edit %}
+            <div class="text-center mt-2">
+                <a href="{% url 'donor_my_listings' %}" class="btn btn-link btn-sm text-muted text-decoration-none">Cancel</a>
+            </div>
+        {% endif %}
     </form>
 </div>
 {% endblock %}

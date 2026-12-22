@@ -7,7 +7,7 @@
 <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top">
     <div class="container">
         <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{% url 'home' %}">
-            <i class="bi bi-basket2-fill text-brand fs-4"></i>
+            <span class="brand-logo-mark"><i class="bi bi-basket2-fill"></i></span>
             <span>Surplus Food Connect</span>
         </a>
 
@@ -16,18 +16,26 @@
         </button>
 
         <div class="collapse navbar-collapse" id="publicNavbar">
-            <ul class="navbar-nav mx-auto mb-2 mb-lg-0">
-                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#hero">Home</a></li>
-                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#about">About</a></li>
-                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#problem">Problem</a></li>
-                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#solution">Solution</a></li>
-                <li class="nav-item"><a class="nav-link" href="{% url 'impact' %}">Impact</a></li>
-                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#faq">FAQ</a></li>
-                <li class="nav-item"><a class="nav-link" href="{% url 'home' %}#contact">Contact</a></li>
+            <ul class="navbar-nav mx-auto mb-2 mb-lg-0 gap-lg-1">
+                <li class="nav-item"><a class="nav-link fw-medium" href="{% url 'home' %}#hero">Home</a></li>
+                <li class="nav-item"><a class="nav-link fw-medium" href="{% url 'home' %}#about">About</a></li>
+                <li class="nav-item"><a class="nav-link fw-medium" href="{% url 'home' %}#solution">Features</a></li>
+                <li class="nav-item"><a class="nav-link fw-medium" href="{% url 'impact' %}">Impact</a></li>
+                <li class="nav-item"><a class="nav-link fw-medium" href="{% url 'home' %}#contact">Contact</a></li>
             </ul>
 
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 {% if user.is_authenticated %}
+                    {# Admin buttons visible ONLY to staff or superuser accounts #}
+                    {% if request.user.is_staff or request.user.is_superuser %}
+                        <a href="{% url 'manage_ngos' %}" class="btn btn-warning btn-sm px-3 fw-semibold">
+                            <i class="bi bi-shield-check me-1"></i>Admin
+                            {% if pending_ngos_count %}
+                                <span class="badge bg-dark text-white ms-1">{{ pending_ngos_count }}</span>
+                            {% endif %}
+                        </a>
+                        <a href="{% url 'admin:index' %}" class="btn btn-outline-secondary btn-sm px-2">Django Admin</a>
+                    {% endif %}
                     <a href="{% url 'dashboard_redirect' %}" class="btn btn-brand btn-sm px-3">Dashboard</a>
                     <form method="post" action="{% url 'logout' %}" class="d-inline">
                         {% csrf_token %}

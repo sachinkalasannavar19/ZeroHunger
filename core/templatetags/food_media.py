@@ -12,14 +12,14 @@ register = template.Library()
 
 # Exact static/img/ filenames for each food type (each under 300 KB).
 FOOD_TYPE_IMAGES = {
-    'Cooked Meals': 'food-cooked-meals.jpg',
+    'Cooked Meals': 'food-cooked.jpg',
     'Biryani/Pulao': 'food-biryani.jpg',
-    'Roti/Chapati and Sabzi': 'food-roti-sabzi.jpg',
+    'Roti/Chapati and Sabzi': 'food-roti.jpg',
     'Breakfast Items': 'food-breakfast.jpg',
     'Snacks and Bakery': 'food-snacks.jpg',
     'Sweets and Desserts': 'food-sweets.jpg',
-    'Fruits and Vegetables': 'food-fruits-veg.jpg',
-    'Packaged/Dry Ration': 'food-dry-ration.jpg',
+    'Fruits and Vegetables': 'food-fruits.jpg',
+    'Packaged/Dry Ration': 'food-packaged.jpg',
     'Other': 'food-other.jpg',
 }
 

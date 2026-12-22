@@ -35,6 +35,7 @@ urlpatterns = [
     path('notifications/', views.notifications_view, name='notifications'),
     path('profile/', views.profile_view, name='profile'),
     path('manage/ngos/', views.manage_ngos, name='manage_ngos'),
+    path('manage/food/', views.manage_food, name='manage_food'),
 
     # Built-in Django password reset flow (emails print to terminal with console backend)
     path(

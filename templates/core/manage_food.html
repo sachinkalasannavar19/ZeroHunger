@@ -1,0 +1,155 @@
+{# templates/core/manage_food.html #}
+{# Staff-only Food Review Queue (/manage/food/) with Pending, Approved, and Rejected tabs. #}
+{% extends 'layouts/app.html' %}
+{% load static food_media %}
+
+{% block title %}Food Reviews — Surplus Food Connect{% endblock %}
+{% block page_title %}Admin: Food Reviews{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+
+{% block page_content %}
+<!-- Summary Counts Header -->
+<div class="card border-0 shadow-sm p-3 bg-white mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h5 class="fw-bold mb-1">Food Verification Queue</h5>
+            <p class="text-muted small mb-0">Review donor food posts before they become visible to nearby NGOs.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="badge bg-warning text-dark px-3 py-2">Pending: {{ pending_count }}</span>
+            <span class="badge badge-available px-3 py-2">Approved: {{ approved_count }}</span>
+            <span class="badge badge-expired px-3 py-2">Rejected: {{ rejected_count }}</span>
+        </div>
+    </div>
+</div>
+
+<!-- Filter Tabs: Pending / Approved / Rejected -->
+<ul class="nav nav-pills mb-3 gap-2">
+    <li class="nav-item">
+        <a class="nav-link {% if tab == 'pending' %}active bg-brand text-white{% else %}bg-white text-dark border{% endif %}"
+           href="{% url 'manage_food' %}?tab=pending">
+            Pending ({{ pending_count }})
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if tab == 'approved' %}active bg-brand text-white{% else %}bg-white text-dark border{% endif %}"
+           href="{% url 'manage_food' %}?tab=approved">
+            Approved ({{ approved_count }})
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if tab == 'rejected' %}active bg-brand text-white{% else %}bg-white text-dark border{% endif %}"
+           href="{% url 'manage_food' %}?tab=rejected">
+            Rejected ({{ rejected_count }})
+        </a>
+    </li>
+</ul>
+
+{% if listings %}
+    <div class="d-grid gap-3">
+        {% for item in listings %}
+            <div class="card border-0 shadow-sm p-3 bg-white">
+                <div class="row g-3 align-items-start">
+                    <!-- Photo or Placeholder -->
+                    <div class="col-md-2">
+                        {% listing_image_url item as item_img %}
+                        {% if item_img %}
+                            <img src="{{ item_img }}" alt="{{ item.food_name }}" class="food-photo-thumb" style="height: 110px;">
+                        {% else %}
+                            <div class="food-photo-placeholder" style="height: 110px;">
+                                <i class="bi {{ item.food_type|food_type_icon }} fs-3"></i>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Food & Donor Details -->
+                    <div class="col-md-5">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <h5 class="fw-bold mb-0">{{ item.food_name }}</h5>
+                            <span class="badge bg-light text-dark border">{{ item.food_type }}</span>
+                            {% if item.status == 'pending_review' %}
+                                <span class="badge badge-pending">Pending Review</span>
+                            {% elif item.status == 'rejected' %}
+                                <span class="badge badge-rejected">Rejected</span>
+                            {% else %}
+                                <span class="badge badge-available">{{ item.get_status_display }}</span>
+                            {% endif %}
+                        </div>
+
+                        <ul class="list-unstyled small text-muted mb-2 d-grid gap-1">
+                            <li><strong>Servings / Quantity:</strong> {{ item.servings }} servings ({{ item.quantity_text }})</li>
+                            <li><strong>Donor:</strong> {{ item.donor.profile.organization_name }} &bull; {{ item.donor.profile.phone }}</li>
+                            <li><strong>Pickup Address:</strong> {{ item.address }}</li>
+                            <li><strong>Expires:</strong> {{ item.expires_at|date:"d M Y, h:i A" }} ({{ item.time_left_label }})</li>
+                        </ul>
+
+                        {% if item.description %}
+                            <p class="small mb-1"><strong>Description:</strong> {{ item.description }}</p>
+                        {% endif %}
+                        {% if item.review_note %}
+                            <div class="alert alert-danger py-1 px-2 small mb-0 mt-2">
+                                <strong>Rejection reason:</strong> {{ item.review_note }}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Small Map Preview -->
+                    <div class="col-md-2">
+                        <div id="food-map-{{ item.id }}"
+                             data-sfc-map="detail"
+                             data-lat="{{ item.lat }}"
+                             data-lng="{{ item.lng }}"
+                             data-default-lat="{{ default_lat }}"
+                             data-default-lng="{{ default_lng }}"
+                             data-zoom="14"
+                             style="height: 110px; border-radius: 8px; border: 1px solid #d0d7d0;"></div>
+                        <div class="small text-muted mt-1">{{ item.lat|floatformat:4 }}, {{ item.lng|floatformat:4 }}</div>
+                    </div>
+
+                    <!-- Approve / Reject Actions -->
+                    <div class="col-md-3">
+                        {% if item.status == 'pending_review' %}
+                            <form method="post" action="{% url 'manage_food' %}" class="mb-2">
+                                {% csrf_token %}
+                                <input type="hidden" name="listing_id" value="{{ item.id }}">
+                                <input type="hidden" name="action" value="approve">
+                                <input type="hidden" name="tab" value="{{ tab }}">
+                                <button type="submit" class="btn btn-brand btn-sm w-100">
+                                    <i class="bi bi-check-circle me-1"></i> Approve
+                                </button>
+                            </form>
+
+                            <form method="post" action="{% url 'manage_food' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="listing_id" value="{{ item.id }}">
+                                <input type="hidden" name="action" value="reject">
+                                <input type="hidden" name="tab" value="{{ tab }}">
+                                <input type="text" name="review_note" required class="form-control form-control-sm mb-2" placeholder="Rejection reason (required)">
+                                <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                                    <i class="bi bi-x-circle me-1"></i> Reject
+                                </button>
+                            </form>
+                        {% else %}
+                            <div class="small text-muted">
+                                Reviewed: {{ item.reviewed_at|date:"d M Y, h:i A"|default:"—" }}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm p-4 bg-white text-center text-muted">
+        No {{ tab }} food listings right now.
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{% static 'js/maps.js' %}"></script>
+{% endblock %}

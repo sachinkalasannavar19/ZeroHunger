@@ -24,13 +24,17 @@
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Email Address</label>
-                        {{ form.email }}
+                        <div class="input-group">
+                            <span class="input-group-text bg-light"><i class="bi bi-envelope text-muted"></i></span>
+                            {{ form.email }}
+                        </div>
                         {% for err in form.email.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
                     </div>
 
                     <div class="mb-2">
                         <label class="form-label fw-semibold">Password</label>
                         <div class="input-group">
+                            <span class="input-group-text bg-light"><i class="bi bi-lock text-muted"></i></span>
                             {{ form.password }}
                             <button class="btn btn-outline-secondary" type="button" id="toggle-password-btn" aria-label="Show or hide password">
                                 <i class="bi bi-eye" id="toggle-password-icon"></i>

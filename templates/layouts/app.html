@@ -66,51 +66,72 @@
                         {% endif %}
                     </a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_food' %}active{% endif %}" href="{% url 'manage_food' %}">
+                        <span><i class="bi bi-clipboard-check me-2"></i> Food Reviews</span>
+                        {% if pending_food_count %}
+                            <span class="badge bg-warning text-dark rounded-pill">{{ pending_food_count }}</span>
+                        {% endif %}
+                    </a>
+                </li>
             {% endif %}
         </ul>
 
         <!-- Logout Form (POST required by Django) -->
-        <form method="post" action="{% url 'logout' %}" class="mt-auto">
+        <form method="post" action="{% url 'logout' %}" class="mt-auto pt-3 border-top border-white border-opacity-10">
             {% csrf_token %}
-            <button type="submit" class="btn btn-outline-light w-100 btn-sm">
-                <i class="bi bi-box-arrow-left me-1"></i> Logout
+            <button type="submit" class="nav-link-logout d-flex align-items-center">
+                <i class="bi bi-box-arrow-left me-2"></i> Logout
             </button>
         </form>
     </aside>
 
     <!-- Mobile Offcanvas Sidebar -->
     <div class="offcanvas offcanvas-start bg-brand-dark text-white" tabindex="-1" id="mobileSidebar">
-        <div class="offcanvas-header">
-            <h5 class="offcanvas-title text-white">Surplus Food Connect</h5>
+        <div class="offcanvas-header border-bottom border-white border-opacity-10">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-basket2-fill fs-5" style="color: var(--color-accent);"></i>
+                <h5 class="offcanvas-title text-white mb-0">Surplus Food Connect</h5>
+            </div>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
         </div>
         <div class="offcanvas-body d-flex flex-column">
             <ul class="nav flex-column flex-grow-1">
                 {% if user.profile.role == 'donor' %}
-                    <li class="nav-item"><a class="nav-link text-white" href="{% url 'donor_dashboard' %}"><i class="bi bi-speedometer2 me-2"></i> Dashboard</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="{% url 'donor_add_listing' %}"><i class="bi bi-plus-circle me-2"></i> Donate Food</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="{% url 'donor_my_listings' %}"><i class="bi bi-box-seam me-2"></i> My Donations</a></li>
+                    <li class="nav-item"><a class="nav-link text-white {% if request.resolver_match.url_name == 'donor_dashboard' %}active{% endif %}" href="{% url 'donor_dashboard' %}"><i class="bi bi-speedometer2 me-2"></i> Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link text-white {% if request.resolver_match.url_name == 'donor_add_listing' %}active{% endif %}" href="{% url 'donor_add_listing' %}"><i class="bi bi-plus-circle me-2"></i> Donate Food</a></li>
+                    <li class="nav-item"><a class="nav-link text-white {% if request.resolver_match.url_name in 'donor_my_listings,donor_listing_detail,donor_edit_listing' %}active{% endif %}" href="{% url 'donor_my_listings' %}"><i class="bi bi-box-seam me-2"></i> My Donations</a></li>
                 {% elif user.profile.role == 'ngo' %}
-                    <li class="nav-item"><a class="nav-link text-white" href="{% url 'ngo_dashboard' %}"><i class="bi bi-geo-alt me-2"></i> Available Food</a></li>
-                    <li class="nav-item"><a class="nav-link text-white" href="{% url 'ngo_my_claims' %}"><i class="bi bi-bag-check me-2"></i> My Claims</a></li>
+                    <li class="nav-item"><a class="nav-link text-white {% if request.resolver_match.url_name == 'ngo_dashboard' %}active{% endif %}" href="{% url 'ngo_dashboard' %}"><i class="bi bi-geo-alt me-2"></i> Available Food</a></li>
+                    <li class="nav-item"><a class="nav-link text-white {% if request.resolver_match.url_name == 'ngo_my_claims' %}active{% endif %}" href="{% url 'ngo_my_claims' %}"><i class="bi bi-bag-check me-2"></i> My Claims</a></li>
                 {% endif %}
-                <li class="nav-item"><a class="nav-link text-white" href="{% url 'impact' %}"><i class="bi bi-bar-chart-line me-2"></i> Impact</a></li>
-                <li class="nav-item"><a class="nav-link text-white" href="{% url 'notifications' %}"><i class="bi bi-bell me-2"></i> Notifications</a></li>
-                <li class="nav-item"><a class="nav-link text-white" href="{% url 'profile' %}"><i class="bi bi-person me-2"></i> Profile</a></li>
+                <li class="nav-item"><a class="nav-link text-white {% if request.resolver_match.url_name == 'impact' %}active{% endif %}" href="{% url 'impact' %}"><i class="bi bi-bar-chart-line me-2"></i> Impact</a></li>
+                <li class="nav-item"><a class="nav-link text-white {% if request.resolver_match.url_name == 'notifications' %}active{% endif %}" href="{% url 'notifications' %}"><i class="bi bi-bell me-2"></i> Notifications</a></li>
+                <li class="nav-item"><a class="nav-link text-white {% if request.resolver_match.url_name == 'profile' %}active{% endif %}" href="{% url 'profile' %}"><i class="bi bi-person me-2"></i> Profile</a></li>
                 {% if user.is_staff or user.is_superuser %}
                     <li class="nav-item">
-                        <a class="nav-link text-white d-flex align-items-center justify-content-between" href="{% url 'manage_ngos' %}">
+                        <a class="nav-link text-white d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_ngos' %}active{% endif %}" href="{% url 'manage_ngos' %}">
                             <span><i class="bi bi-shield-check me-2"></i> Admin</span>
                             {% if pending_ngos_count %}
                                 <span class="badge bg-warning text-dark rounded-pill">{{ pending_ngos_count }}</span>
                             {% endif %}
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link text-white d-flex align-items-center justify-content-between {% if request.resolver_match.url_name == 'manage_food' %}active{% endif %}" href="{% url 'manage_food' %}">
+                            <span><i class="bi bi-clipboard-check me-2"></i> Food Reviews</span>
+                            {% if pending_food_count %}
+                                <span class="badge bg-warning text-dark rounded-pill">{{ pending_food_count }}</span>
+                            {% endif %}
+                        </a>
+                    </li>
                 {% endif %}
             </ul>
-            <form method="post" action="{% url 'logout' %}">
+            <form method="post" action="{% url 'logout' %}" class="pt-3 border-top border-white border-opacity-10">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-outline-light w-100 btn-sm">Logout</button>
+                <button type="submit" class="nav-link text-white border-0 bg-transparent w-100 text-start">
+                    <i class="bi bi-box-arrow-left me-2"></i> Logout
+                </button>
             </form>
         </div>
     </div>
@@ -123,7 +144,10 @@
                 <button class="btn btn-outline-secondary btn-sm d-lg-none flex-shrink-0" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar" aria-label="Open menu">
                     <i class="bi bi-list"></i>
                 </button>
-                <h1 class="h5 mb-0 text-truncate">{% block page_title %}Dashboard{% endblock %}</h1>
+                <div class="min-width-0" style="min-width: 0;">
+                    <h1 class="h5 mb-0 text-truncate">{% block page_title %}Dashboard{% endblock %}</h1>
+                    {% block page_subtitle %}{% endblock %}
+                </div>
             </div>
 
             <div class="d-flex align-items-center gap-3">

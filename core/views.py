@@ -23,8 +23,9 @@ from .models import Claim, FOOD_TYPE_CHOICES, Listing, Notification, Profile, Ra
 from .utils import (
     calculate_urgency_score,
     haversine_distance_km,
-    notify_nearby_ngos_for_listing,
+    notify_staff_new_food,
     notify_user,
+    review_food_listing,
     send_safe_email,
     set_profile_approval_status,
 )
@@ -66,7 +67,7 @@ def home(request):
 
 def choose_role(request):
     """
-    Shows the Role Selection page (Food Donor or NGO / Receiver).
+    Shows the Role Selection page (Food Donor or NGO).
 
     Example:
         GET /choose-role/ -> renders templates/core/choose_role.html
@@ -77,85 +78,6 @@ def choose_role(request):
     return render(request, 'core/choose_role.html', {
         'contact_email': settings.CONTACT_EMAIL,
         'contact_phone': settings.CONTACT_PHONE,
-    })
-
-
-@login_required
-def manage_ngos(request):
-    """
-    In-site Admin NGO verification page (/manage/ngos/).
-    Only staff or superuser accounts can view or POST approve/reject actions.
-    """
-    if not (request.user.is_staff or request.user.is_superuser):
-        messages.error(request, 'Access denied. Only staff/admin accounts can verify NGOs.')
-        return redirect('dashboard_redirect')
-
-    tab = request.GET.get('tab', 'pending').strip().lower()
-    if tab not in ('pending', 'approved', 'rejected'):
-        tab = 'pending'
-
-    if request.method == 'POST':
-        profile_id = request.POST.get('profile_id')
-        action = request.POST.get('action', '').strip().lower()
-        next_tab = request.POST.get('tab', tab).strip().lower()
-        if next_tab not in ('pending', 'approved', 'rejected'):
-            next_tab = 'pending'
-
-        ngo_profile = get_object_or_404(Profile, id=profile_id, role='ngo')
-
-        if action == 'approve':
-            set_profile_approval_status(ngo_profile, 'approved')
-            notify_user(
-                ngo_profile.user,
-                'Your NGO account has been approved! You can now browse and claim nearby food.',
-                link=reverse('ngo_dashboard'),
-            )
-            send_safe_email(
-                subject='NGO Account Approved — Surplus Food Connect',
-                message=(
-                    f"Hello {ngo_profile.organization_name},\n\n"
-                    f"Good news! Your NGO account has been approved by our admin team.\n"
-                    f"You can now log in, pin your location, and claim nearby surplus food donations.\n"
-                ),
-                recipient_list=[ngo_profile.user.email],
-            )
-            messages.success(request, f"{ngo_profile.organization_name} has been approved.")
-        elif action == 'reject':
-            set_profile_approval_status(ngo_profile, 'rejected')
-            notify_user(
-                ngo_profile.user,
-                'Your NGO verification request was rejected. Your account remains active; please contact admin for details.',
-                link=reverse('profile'),
-            )
-            send_safe_email(
-                subject='NGO Verification Update — Surplus Food Connect',
-                message=(
-                    f"Hello {ngo_profile.organization_name},\n\n"
-                    f"Your NGO verification request was not approved at this time.\n"
-                    f"Your account has been kept active; please update your profile details or contact support.\n"
-                ),
-                recipient_list=[ngo_profile.user.email],
-            )
-            messages.info(request, f"{ngo_profile.organization_name} has been marked as rejected.")
-
-        return redirect(f"{reverse('manage_ngos')}?tab={next_tab}")
-
-    ngo_qs = Profile.objects.filter(role='ngo').select_related('user').order_by('-user__date_joined')
-    pending_count = ngo_qs.filter(approval_status='pending').count()
-    approved_count = ngo_qs.filter(approval_status='approved').count()
-    rejected_count = ngo_qs.filter(approval_status='rejected').count()
-    ngos = ngo_qs.filter(approval_status=tab)
-    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
-
-    return render(request, 'core/manage_ngos.html', {
-        'tab': tab,
-        'ngos': ngos,
-        'pending_count': pending_count,
-        'approved_count': approved_count,
-        'rejected_count': rejected_count,
-        'default_lat': settings.DEFAULT_MAP_LAT,
-        'default_lng': settings.DEFAULT_MAP_LNG,
-        'unread_notifications_count': unread_count,
     })
 
 
@@ -224,85 +146,6 @@ def signup_view(request):
     })
 
 
-@login_required
-def manage_ngos(request):
-    """
-    In-site Admin NGO verification page (/manage/ngos/).
-    Only staff or superuser accounts can view or POST approve/reject actions.
-    """
-    if not (request.user.is_staff or request.user.is_superuser):
-        messages.error(request, 'Access denied. Only staff/admin accounts can verify NGOs.')
-        return redirect('dashboard_redirect')
-
-    tab = request.GET.get('tab', 'pending').strip().lower()
-    if tab not in ('pending', 'approved', 'rejected'):
-        tab = 'pending'
-
-    if request.method == 'POST':
-        profile_id = request.POST.get('profile_id')
-        action = request.POST.get('action', '').strip().lower()
-        next_tab = request.POST.get('tab', tab).strip().lower()
-        if next_tab not in ('pending', 'approved', 'rejected'):
-            next_tab = 'pending'
-
-        ngo_profile = get_object_or_404(Profile, id=profile_id, role='ngo')
-
-        if action == 'approve':
-            set_profile_approval_status(ngo_profile, 'approved')
-            notify_user(
-                ngo_profile.user,
-                'Your NGO account has been approved! You can now browse and claim nearby food.',
-                link=reverse('ngo_dashboard'),
-            )
-            send_safe_email(
-                subject='NGO Account Approved — Surplus Food Connect',
-                message=(
-                    f"Hello {ngo_profile.organization_name},\n\n"
-                    f"Good news! Your NGO account has been approved by our admin team.\n"
-                    f"You can now log in, pin your location, and claim nearby surplus food donations.\n"
-                ),
-                recipient_list=[ngo_profile.user.email],
-            )
-            messages.success(request, f"{ngo_profile.organization_name} has been approved.")
-        elif action == 'reject':
-            set_profile_approval_status(ngo_profile, 'rejected')
-            notify_user(
-                ngo_profile.user,
-                'Your NGO verification request was rejected. Your account remains active; please contact admin for details.',
-                link=reverse('profile'),
-            )
-            send_safe_email(
-                subject='NGO Verification Update — Surplus Food Connect',
-                message=(
-                    f"Hello {ngo_profile.organization_name},\n\n"
-                    f"Your NGO verification request was not approved at this time.\n"
-                    f"Your account has been kept active; please update your profile details or contact support.\n"
-                ),
-                recipient_list=[ngo_profile.user.email],
-            )
-            messages.info(request, f"{ngo_profile.organization_name} has been marked as rejected.")
-
-        return redirect(f"{reverse('manage_ngos')}?tab={next_tab}")
-
-    ngo_qs = Profile.objects.filter(role='ngo').select_related('user').order_by('-user__date_joined')
-    pending_count = ngo_qs.filter(approval_status='pending').count()
-    approved_count = ngo_qs.filter(approval_status='approved').count()
-    rejected_count = ngo_qs.filter(approval_status='rejected').count()
-    ngos = ngo_qs.filter(approval_status=tab)
-    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
-
-    return render(request, 'core/manage_ngos.html', {
-        'tab': tab,
-        'ngos': ngos,
-        'pending_count': pending_count,
-        'approved_count': approved_count,
-        'rejected_count': rejected_count,
-        'default_lat': settings.DEFAULT_MAP_LAT,
-        'default_lng': settings.DEFAULT_MAP_LNG,
-        'unread_notifications_count': unread_count,
-    })
-
-
 def login_view(request):
     """
     Authenticates a user by email and password, then redirects based on their role.
@@ -343,85 +186,6 @@ def login_view(request):
         'demo_quick_login_enabled': settings.DEMO_QUICK_LOGIN and settings.DEBUG,
         'contact_email': settings.CONTACT_EMAIL,
         'contact_phone': settings.CONTACT_PHONE,
-    })
-
-
-@login_required
-def manage_ngos(request):
-    """
-    In-site Admin NGO verification page (/manage/ngos/).
-    Only staff or superuser accounts can view or POST approve/reject actions.
-    """
-    if not (request.user.is_staff or request.user.is_superuser):
-        messages.error(request, 'Access denied. Only staff/admin accounts can verify NGOs.')
-        return redirect('dashboard_redirect')
-
-    tab = request.GET.get('tab', 'pending').strip().lower()
-    if tab not in ('pending', 'approved', 'rejected'):
-        tab = 'pending'
-
-    if request.method == 'POST':
-        profile_id = request.POST.get('profile_id')
-        action = request.POST.get('action', '').strip().lower()
-        next_tab = request.POST.get('tab', tab).strip().lower()
-        if next_tab not in ('pending', 'approved', 'rejected'):
-            next_tab = 'pending'
-
-        ngo_profile = get_object_or_404(Profile, id=profile_id, role='ngo')
-
-        if action == 'approve':
-            set_profile_approval_status(ngo_profile, 'approved')
-            notify_user(
-                ngo_profile.user,
-                'Your NGO account has been approved! You can now browse and claim nearby food.',
-                link=reverse('ngo_dashboard'),
-            )
-            send_safe_email(
-                subject='NGO Account Approved — Surplus Food Connect',
-                message=(
-                    f"Hello {ngo_profile.organization_name},\n\n"
-                    f"Good news! Your NGO account has been approved by our admin team.\n"
-                    f"You can now log in, pin your location, and claim nearby surplus food donations.\n"
-                ),
-                recipient_list=[ngo_profile.user.email],
-            )
-            messages.success(request, f"{ngo_profile.organization_name} has been approved.")
-        elif action == 'reject':
-            set_profile_approval_status(ngo_profile, 'rejected')
-            notify_user(
-                ngo_profile.user,
-                'Your NGO verification request was rejected. Your account remains active; please contact admin for details.',
-                link=reverse('profile'),
-            )
-            send_safe_email(
-                subject='NGO Verification Update — Surplus Food Connect',
-                message=(
-                    f"Hello {ngo_profile.organization_name},\n\n"
-                    f"Your NGO verification request was not approved at this time.\n"
-                    f"Your account has been kept active; please update your profile details or contact support.\n"
-                ),
-                recipient_list=[ngo_profile.user.email],
-            )
-            messages.info(request, f"{ngo_profile.organization_name} has been marked as rejected.")
-
-        return redirect(f"{reverse('manage_ngos')}?tab={next_tab}")
-
-    ngo_qs = Profile.objects.filter(role='ngo').select_related('user').order_by('-user__date_joined')
-    pending_count = ngo_qs.filter(approval_status='pending').count()
-    approved_count = ngo_qs.filter(approval_status='approved').count()
-    rejected_count = ngo_qs.filter(approval_status='rejected').count()
-    ngos = ngo_qs.filter(approval_status=tab)
-    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
-
-    return render(request, 'core/manage_ngos.html', {
-        'tab': tab,
-        'ngos': ngos,
-        'pending_count': pending_count,
-        'approved_count': approved_count,
-        'rejected_count': rejected_count,
-        'default_lat': settings.DEFAULT_MAP_LAT,
-        'default_lng': settings.DEFAULT_MAP_LNG,
-        'unread_notifications_count': unread_count,
     })
 
 
@@ -535,14 +299,15 @@ def donor_add_listing(request):
         if form.is_valid():
             listing = form.save(commit=False)
             listing.donor = request.user
+            # Every new listing starts in 'pending_review'; NGOs are notified only after admin approval.
+            listing.status = 'pending_review'
             listing.save()
 
-            # Notify and email verified NGOs within 5 km (default radius) that have a saved location.
-            notify_nearby_ngos_for_listing(listing, send_email=True)
+            notify_staff_new_food(listing)
 
             messages.success(
                 request,
-                f"Food donation '{listing.food_name}' posted!",
+                f"Food donation '{listing.food_name}' submitted for admin review!",
             )
             return redirect('donor_listing_detail', listing_id=listing.id)
     else:
@@ -572,23 +337,26 @@ def donor_my_listings(request):
 
     if status_filter == 'available':
         listings = listings.filter(status='available', expires_at__gt=now)
+    elif status_filter == 'pending_review':
+        listings = listings.filter(status='pending_review', expires_at__gt=now)
     elif status_filter == 'expired':
         listings = listings.filter(
-            Q(status='expired') | Q(status='available', expires_at__lte=now)
+            Q(status='expired') | Q(status__in=['pending_review', 'available'], expires_at__lte=now)
         )
-    elif status_filter in ('claimed', 'collected', 'cancelled'):
+    elif status_filter in ('rejected', 'claimed', 'collected', 'cancelled'):
         listings = listings.filter(status=status_filter)
     else:
         status_filter = 'all'
 
     listings = listings.order_by('-created_at')
 
-    # Attach can_edit flag simply so the template stays clean and readable.
+    # Donors can edit only while pending_review; once approved they can only cancel.
     listing_rows = []
     for item in listings:
         listing_rows.append({
             'listing': item,
-            'can_modify': item.can_modify(request.user),
+            'can_edit': item.can_edit(request.user),
+            'can_cancel': item.can_cancel(request.user),
         })
 
     unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
@@ -609,10 +377,11 @@ def donor_edit_listing(request, listing_id):
     """
     listing = get_object_or_404(Listing, id=listing_id, donor=request.user)
 
-    if not listing.can_modify(request.user):
+    # Donors can edit only while pending_review; once approved, they can only cancel.
+    if not listing.can_edit(request.user):
         messages.warning(
             request,
-            'You can only edit a listing while it is still available and unexpired.',
+            'You can only edit a listing while it is pending admin review and unexpired.',
         )
         return redirect('donor_listing_detail', listing_id=listing.id)
 
@@ -649,10 +418,11 @@ def donor_cancel_listing(request, listing_id):
     if request.method != 'POST':
         return redirect('donor_listing_detail', listing_id=listing.id)
 
-    if not listing.can_modify(request.user):
+    # Donors can cancel while pending_review or available (before claim/expiry).
+    if not listing.can_cancel(request.user):
         messages.warning(
             request,
-            'Only available, unexpired listings can be cancelled.',
+            'Only pending or available, unexpired listings can be cancelled.',
         )
         return redirect('donor_listing_detail', listing_id=listing.id)
 
@@ -686,7 +456,8 @@ def donor_listing_detail(request, listing_id):
         'donor_rating': donor_rating,
         'ngo_rating': ngo_rating,
         'rating_form': RatingForm(),
-        'can_modify': listing.can_modify(request.user),
+        'can_edit': listing.can_edit(request.user),
+        'can_cancel': listing.can_cancel(request.user),
         'default_lat': settings.DEFAULT_MAP_LAT,
         'default_lng': settings.DEFAULT_MAP_LNG,
         'unread_notifications_count': unread_count,
@@ -1216,6 +987,75 @@ def manage_ngos(request):
     return render(request, 'core/manage_ngos.html', {
         'tab': tab,
         'ngos': ngos,
+        'pending_count': pending_count,
+        'approved_count': approved_count,
+        'rejected_count': rejected_count,
+        'default_lat': settings.DEFAULT_MAP_LAT,
+        'default_lng': settings.DEFAULT_MAP_LNG,
+        'unread_notifications_count': unread_count,
+    })
+
+
+@login_required
+def manage_food(request):
+    """
+    In-site Admin Food Review queue (/manage/food/).
+    Only staff or superuser accounts can view or POST approve/reject actions.
+    """
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, 'Access denied. Only staff/admin accounts can review food listings.')
+        return redirect('dashboard_redirect')
+
+    tab = request.GET.get('tab', 'pending').strip().lower()
+    if tab not in ('pending', 'approved', 'rejected'):
+        tab = 'pending'
+
+    if request.method == 'POST':
+        listing_id = request.POST.get('listing_id')
+        action = request.POST.get('action', '').strip().lower()
+        reason = request.POST.get('review_note', '').strip()
+        next_tab = request.POST.get('tab', tab).strip().lower()
+        if next_tab not in ('pending', 'approved', 'rejected'):
+            next_tab = 'pending'
+
+        ok, code, listing = review_food_listing(listing_id, action, reason=reason)
+        if ok and code == 'approved':
+            messages.success(request, f"'{listing.food_name}' approved and nearby NGOs notified.")
+        elif ok and code == 'rejected':
+            messages.info(request, f"'{listing.food_name}' rejected and donor notified.")
+        elif code == 'reason_required':
+            messages.error(request, 'Please enter a rejection reason before rejecting.')
+        elif code == 'expired':
+            messages.warning(request, f"'{listing.food_name}' had already expired and was marked expired.")
+        elif code == 'donor_unverified':
+            messages.error(request, 'Cannot approve: donor account is not verified.')
+        elif code == 'already_reviewed':
+            messages.info(request, 'This listing has already been reviewed.')
+        else:
+            messages.error(request, 'Could not process food review action.')
+
+        return redirect(f"{reverse('manage_food')}?tab={next_tab}")
+
+    base_qs = Listing.objects.select_related('donor', 'donor__profile').order_by('-created_at')
+    pending_qs = base_qs.filter(status='pending_review')
+    approved_qs = base_qs.filter(status__in=['available', 'claimed', 'collected'])
+    rejected_qs = base_qs.filter(status='rejected')
+
+    pending_count = pending_qs.count()
+    approved_count = approved_qs.count()
+    rejected_count = rejected_qs.count()
+
+    if tab == 'approved':
+        listings = approved_qs
+    elif tab == 'rejected':
+        listings = rejected_qs
+    else:
+        listings = pending_qs
+
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+    return render(request, 'core/manage_food.html', {
+        'tab': tab,
+        'listings': listings,
         'pending_count': pending_count,
         'approved_count': approved_count,
         'rejected_count': rejected_count,

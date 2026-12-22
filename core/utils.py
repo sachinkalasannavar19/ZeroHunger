@@ -179,3 +179,103 @@ def calculate_urgency_score(listing, distance_km):
         - (distance_km * weights['distance'])
     )
     return round(score, 2)
+
+
+def notify_staff_new_food(listing):
+    """
+    Sends an in-app notification to all active staff/superuser accounts when a
+    donor posts new food waiting for admin review.
+    """
+    from django.contrib.auth.models import User
+    from django.db.models import Q
+
+    staff_users = User.objects.filter(is_active=True).filter(
+        Q(is_staff=True) | Q(is_superuser=True)
+    ).distinct()
+    for staff_user in staff_users:
+        notify_user(
+            staff_user,
+            f"New food waiting for review: {listing.food_name} ({listing.servings} servings).",
+            link='/manage/food/',
+        )
+
+
+def review_food_listing(listing_id, action, reason=''):
+    """
+    Shared helper used by both /manage/food/ and Django Admin actions to approve
+    or reject a pending_review listing atomically.
+
+    Returns (success: bool, result_code: str, listing_or_none).
+    """
+    from django.db import transaction
+    from django.utils import timezone
+    from .models import Listing
+
+    clean_action = (action or '').strip().lower()
+    clean_reason = (reason or '').strip()
+
+    if clean_action == 'reject' and not clean_reason:
+        return False, 'reason_required', None
+
+    with transaction.atomic():
+        # Lock the row so two admins cannot approve or reject the same listing twice.
+        listing = (
+            Listing.objects.select_for_update()
+            .select_related('donor', 'donor__profile')
+            .filter(id=listing_id)
+            .first()
+        )
+        if listing is None:
+            return False, 'not_found', None
+
+        if listing.status != 'pending_review':
+            return False, 'already_reviewed', listing
+
+        if clean_action == 'approve':
+            if listing.is_expired():
+                listing.status = 'expired'
+                listing.save(update_fields=['status'])
+                return False, 'expired', listing
+
+            donor_profile = getattr(listing.donor, 'profile', None)
+            if not donor_profile or not donor_profile.verified:
+                return False, 'donor_unverified', listing
+
+            updated = Listing.objects.filter(id=listing.id, status='pending_review').update(
+                status='available',
+                reviewed_at=timezone.now(),
+                review_note='',
+            )
+            if updated == 0:
+                return False, 'already_reviewed', listing
+
+            listing.refresh_from_db()
+        elif clean_action == 'reject':
+            updated = Listing.objects.filter(id=listing.id, status='pending_review').update(
+                status='rejected',
+                reviewed_at=timezone.now(),
+                review_note=clean_reason,
+            )
+            if updated == 0:
+                return False, 'already_reviewed', listing
+
+            listing.refresh_from_db()
+        else:
+            return False, 'invalid_action', listing
+
+    # Send notifications/emails outside the database lock.
+    if clean_action == 'approve':
+        notify_user(
+            listing.donor,
+            f"Your food listing '{listing.food_name}' was approved and is now visible to nearby NGOs.",
+            link=f"/donor/donations/{listing.id}/",
+        )
+        notify_nearby_ngos_for_listing(listing, send_email=True)
+        return True, 'approved', listing
+
+    notify_user(
+        listing.donor,
+        f"Your food listing '{listing.food_name}' was rejected: {clean_reason}",
+        link=f"/donor/donations/{listing.id}/",
+    )
+    return True, 'rejected', listing
