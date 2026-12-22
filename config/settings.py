@@ -31,15 +31,18 @@ raw_allowed_hosts = os.getenv('ALLOWED_HOSTS', '127.0.0.1,localhost')
 ALLOWED_HOSTS = [host.strip() for host in raw_allowed_hosts.split(',') if host.strip()]
 
 render_host = os.getenv('RENDER_EXTERNAL_HOSTNAME', '').strip()
-if render_host and render_host not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append(render_host)
+railway_host = os.getenv('RAILWAY_PUBLIC_DOMAIN', '').strip()
+for extra_host in (render_host, railway_host):
+    if extra_host and extra_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(extra_host)
 
 raw_csrf_origins = os.getenv('CSRF_TRUSTED_ORIGINS', '')
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in raw_csrf_origins.split(',') if origin.strip()]
-if render_host:
-    render_origin = f"https://{render_host}"
-    if render_origin not in CSRF_TRUSTED_ORIGINS:
-        CSRF_TRUSTED_ORIGINS.append(render_origin)
+for extra_host in (render_host, railway_host):
+    if extra_host:
+        origin = f"https://{extra_host}"
+        if origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(origin)
 
 
 # ==============================================================================
@@ -112,11 +115,11 @@ else:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',
-            'NAME': os.getenv('DB_NAME', 'surplus_food_connect'),
-            'USER': os.getenv('DB_USER', 'root'),
-            'PASSWORD': os.getenv('DB_PASSWORD', ''),
-            'HOST': os.getenv('DB_HOST', 'localhost'),
-            'PORT': os.getenv('DB_PORT', '3306'),
+            'NAME': os.getenv('DB_NAME') or os.getenv('MYSQLDATABASE', 'surplus_food_connect'),
+            'USER': os.getenv('DB_USER') or os.getenv('MYSQLUSER', 'root'),
+            'PASSWORD': os.getenv('DB_PASSWORD') or os.getenv('MYSQLPASSWORD', ''),
+            'HOST': os.getenv('DB_HOST') or os.getenv('MYSQLHOST', 'localhost'),
+            'PORT': os.getenv('DB_PORT') or os.getenv('MYSQLPORT', '3306'),
             'OPTIONS': {
                 # Use utf8mb4 so emojis and special characters save safely in MySQL.
                 'charset': 'utf8mb4',

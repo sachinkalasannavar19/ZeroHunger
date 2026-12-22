@@ -64,3 +64,22 @@ Netlify only hosts static websites, so this **Django + MySQL** project is config
    ```bash
    python manage.py createsuperuser
    ```
+
+---
+
+## Option 3: Railway (Django + Managed MySQL)
+
+1. Go to <https://railway.com> → **New Project** → **Deploy from GitHub repo** → select `sachinkalasannavar19/ZeroHunger`.
+2. Click **+ New** → **Database** → **Add MySQL** in the same Railway project.
+3. Open your Django service's **Variables** tab and add:
+   - `SECRET_KEY` = any long random string
+   - `DEBUG` = `False`
+   - `USE_SQLITE` = `False`
+   - `DEMO_QUICK_LOGIN` = `False`
+   - Reference the MySQL variables from your MySQL service (or copy `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, `MYSQLPASSWORD` — `config/settings.py` reads them automatically).
+4. In **Settings** → **Networking**, click **Generate Domain** (`RAILWAY_PUBLIC_DOMAIN` is picked up automatically in `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`).
+5. Railway uses `railway.json` to run `migrate`, `collectstatic`, and `gunicorn` automatically.
+6. Create your admin user using the Railway CLI or service shell:
+   ```bash
+   python manage.py createsuperuser
+   ```
